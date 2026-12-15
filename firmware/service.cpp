@@ -2,15 +2,13 @@
 
 namespace h1::cold {
 
-bool HeatMonitor::update(std::uint32_t now, int heater, bool energized, bool cyclePermitted) {
+bool HeatMonitor::update(std::uint32_t now, int heater, bool energized) {
     constexpr int clearRise = 80;
     constexpr int drop = 50;
     constexpr int recoveryRise = 20;
     constexpr unsigned recoveryMs = 120000;
-    if (!cyclePermitted) {
-        reset();
-        return false;
-    }
+    // A temporary interlock is not a new cycle. Ignore the sample and keep
+    // the warm-up and peak even if the recovery window has to start over.
     if (!energized) {
         if (now - lastEnergized_ > 500) tracking_ = false;
         return false;
@@ -85,7 +83,9 @@ int HomeTemperature::update(std::uint32_t now, std::uint32_t sampleAt, int heate
 }
 
 bool ScreenIdle::update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake) {
-    if (keepAwake || !timeoutMinutes || held_) lastUse_ = now;
+    // Start a full idle interval when the last alert is cleared.
+    if (keepAwake || keptAwake_ || !timeoutMinutes || held_) lastUse_ = now;
+    keptAwake_ = keepAwake;
     off_ = timeoutMinutes && !keepAwake && now - lastUse_ >= timeoutMinutes * 60000;
     return off_;
 }
@@ -97,11 +97,8 @@ bool ScreenIdle::touch(std::uint32_t now, bool down) {
         return false;
     }
     releases_ = 0;
-    lastUse_ = now;
-    if (off_) {
-        off_ = false;
-        swallowing_ = true;
-    }
+    if (off_) swallowing_ = true;
+    wake(now);
     return !swallowing_;
 }
 
@@ -138,6 +135,11 @@ void SelfTest::next(std::uint32_t now, TestResult result, const char* detail) {
     results_[index] = TestResult::running;
     since_ = now;
     playBuzzer_ = item_ == TestItem::buzzer;
+}
+
+bool SelfTest::hasFailure() const {
+    for (auto result : results_) if (result == TestResult::failed) return true;
+    return false;
 }
 
 void SelfTest::cancel() {

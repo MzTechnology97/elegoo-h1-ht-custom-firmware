@@ -17,6 +17,7 @@ enum class HumidityStatus {
     ready,
     busy,
     badChecksum,
+    uncalibrated,
 };
 
 struct ChamberReading {

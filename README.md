@@ -10,6 +10,12 @@ An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get
   <img src="docs/images/home-drying.png" width="480" alt="Home screen during a humidity-controlled PETG-CF drying cycle">
 </p>
 
+## Beta 0.21 source changes
+
+- **Fault alerts wake the touchscreen**, even with sound muted. The screen stays on while a fault is active, including when you open the error log from the alert. Once you clear the alert and any pending storage error is resolved, the full screen timeout starts again.
+- **P03 thermostat monitoring** retains the heater's warm-up and peak temperature across brief interruptions and automatic lid resumes ([#3](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/3)).
+- **Chamber sensor recovery** checks sensor status again after failed reads, failed measurement commands and invalid samples. The firmware repeats setup when needed ([#4](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/4)).
+
 ## What's new in Beta 0.20
 
 - **Up to 96 hours of drying** — quick presets for 8, 24, 48, 72 and 96 hours, adjustable in 30-minute increments.
@@ -151,7 +157,7 @@ make package
 | `make preview` | Run the LVGL interface on the host and generate PPM screenshots. |
 | `make package` | Build and package the microSD firmware update. |
 
-Output: `firmware/build/ELEGOO_H1_HT_Beta_0.20.zip`
+The build produces `firmware/build/ELEGOO_H1_HT_Beta_0.21.zip`.
 
 <details>
 <summary><strong>Advanced build options and hardware compatibility</strong></summary>
@@ -174,12 +180,13 @@ Since Beta 0.19, the touchscreen and chamber sensor use GPIO-driven I²C followi
 
 ## Testing and development status
 
-| Verification | Beta 0.20 status |
+| Verification | Beta 0.21 status |
 | --- | --- |
 | ARM build and package checks | Passed |
 | Host cycle and journal tests | Passed |
 | LVGL touchscreen tests | Passed |
 | Cortex-M4 register emulation | Passed |
+| On-device fault handling and backlight tests | Pending |
 | Physical long-duration test | Pending |
 | Physical thermostat accuracy measurements | Pending |
 
@@ -191,7 +198,7 @@ Automated tests cover simulated 96-hour drying, 30-second recovery checkpoints, 
 With Unicorn 2.1.4 installed, run from `firmware/`:
 
 ```sh
-python3 hardware_test.py build/h1ht-beta-0.20.bin
+python3 hardware_test.py build/h1ht-beta-0.21.bin
 ```
 
 For fixed-address builds, pass the corresponding binary and the same address using `--touch-i2c-address`.

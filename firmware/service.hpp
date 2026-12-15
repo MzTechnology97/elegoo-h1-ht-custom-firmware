@@ -6,7 +6,7 @@ namespace h1::cold {
 
 class HeatMonitor {
 public:
-    bool update(std::uint32_t now, int heaterTenths, bool energized, bool cyclePermitted);
+    bool update(std::uint32_t now, int heaterTenths, bool energized);
     void reset() { *this = {}; }
 
 private:
@@ -40,6 +40,7 @@ private:
 
 class ScreenIdle {
 public:
+    void wake(std::uint32_t now) { lastUse_ = now; off_ = false; }
     bool update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake);
     bool touch(std::uint32_t now, bool down);
     bool off() const { return off_; }
@@ -47,6 +48,7 @@ public:
 private:
     std::uint32_t lastUse_ = 0;
     bool off_ = false;
+    bool keptAwake_ = false;
     bool swallowing_ = false;
     bool held_ = false;
     unsigned releases_ = 0;
@@ -91,6 +93,7 @@ public:
     TestResult result(TestItem item) const { return results_[static_cast<unsigned>(item)]; }
     TestItem item() const { return item_; }
     bool active() const { return item_ != TestItem::count; }
+    bool hasFailure() const;
     bool full() const { return full_; }
     const char* detail() const { return detail_; }
 

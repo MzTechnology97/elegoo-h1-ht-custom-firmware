@@ -28,12 +28,14 @@ HumidityPollResult HumiditySensor::poll(std::uint32_t nowMs, ChamberReading& rea
 
     if (phase_ == Phase::conversion) {
         std::array<std::uint8_t, 7> frame{};
-        const bool readSucceeded = bus_.read(humiditySensorAddress, frame.data(), frame.size());
-        enter(Phase::idle, nowMs, humidityRuntimeIdleMs);
-        if (!readSucceeded) {
+        if (!bus_.read(humiditySensorAddress, frame.data(), frame.size())) {
+            enter(Phase::powerOn, nowMs, humidityRuntimeIdleMs);
             return HumidityPollResult::busError;
         }
         reading = decodeHumidityFrame(frame);
+        // A reset can also leave the bus responsive but the sample unusable.
+        enter(reading.status == HumidityStatus::ready ? Phase::idle : Phase::powerOn,
+              nowMs, humidityRuntimeIdleMs);
         return HumidityPollResult::sample;
     }
     return startMeasurement(nowMs);
@@ -41,7 +43,7 @@ HumidityPollResult HumiditySensor::poll(std::uint32_t nowMs, ChamberReading& rea
 
 HumidityPollResult HumiditySensor::startMeasurement(std::uint32_t nowMs) {
     if (!bus_.write(humiditySensorAddress, humidityMeasure.data(), humidityMeasure.size())) {
-        enter(Phase::idle, nowMs, humidityRuntimeIdleMs);
+        enter(Phase::powerOn, nowMs, humidityRuntimeIdleMs);
         return HumidityPollResult::busError;
     }
     enter(Phase::conversion, nowMs, humidityConversionDelayMs);

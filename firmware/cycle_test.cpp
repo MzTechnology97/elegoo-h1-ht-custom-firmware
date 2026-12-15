@@ -642,24 +642,33 @@ void testFanWarmup() {
 class ChamberBus final : public h1::HumidityBus {
 public:
     unsigned triggers = 0;
+    unsigned checks = 0;
+    unsigned setups = 0;
+    bool connected = true;
+    std::uint8_t status = 0x18;
+    std::array<std::uint8_t, 7> frame{0x18, 0x80, 0, 6, 0, 0, 0x23};
 
     bool write(std::uint8_t address, const std::uint8_t* data, std::size_t size) override {
         assert(address == h1::humiditySensorAddress && size == h1::humidityMeasure.size());
+        if (std::equal(h1::humidityInitialize.begin(), h1::humidityInitialize.end(), data)) {
+            ++setups;
+            return connected;
+        }
         assert(std::equal(h1::humidityMeasure.begin(), h1::humidityMeasure.end(), data));
         ++triggers;
-        return true;
+        return connected;
     }
 
     bool read(std::uint8_t address, std::uint8_t* data, std::size_t size) override {
-        constexpr std::array<std::uint8_t, 7> frame{0x18, 0x80, 0, 6, 0, 0, 0x23};
         assert(address == h1::humiditySensorAddress);
         if (size == 1) {
-            *data = frame.front();
+            ++checks;
+            *data = status;
         } else {
             assert(size == frame.size());
             std::copy(frame.begin(), frame.end(), data);
         }
-        return true;
+        return connected;
     }
 };
 
@@ -676,6 +685,43 @@ void testChamberCadence() {
     assert(sensor.poll(240, reading) == HumidityPollResult::waiting && bus.triggers == 2);
     assert(sensor.poll(319, reading) == HumidityPollResult::waiting);
     assert(sensor.poll(320, reading) == HumidityPollResult::sample);
+    assert(bus.checks == 1 && bus.setups == 0);
+}
+
+void testChamberRecovery() {
+    using h1::HumidityPollResult;
+    using h1::HumidityStatus;
+    ChamberBus bus;
+    h1::HumiditySensor sensor(bus, 0);
+    h1::ChamberReading reading{};
+    const auto poll = [&](unsigned now) { return sensor.poll(now, reading); };
+    assert(poll(40) == HumidityPollResult::waiting);
+    assert(poll(120) == HumidityPollResult::sample && reading.status == HumidityStatus::ready);
+    assert(poll(240) == HumidityPollResult::waiting);
+    bus.connected = false;
+    assert(poll(320) == HumidityPollResult::busError);
+    assert(poll(439) == HumidityPollResult::waiting && bus.checks == 1);
+    assert(poll(440) == HumidityPollResult::busError && bus.checks == 2);
+    bus.connected = true;
+    bus.status = 0;
+    assert(poll(560) == HumidityPollResult::waiting && bus.checks == 3 && bus.setups == 1);
+    assert(poll(569) == HumidityPollResult::waiting && bus.triggers == 2);
+    bus.status = 0x18;
+    assert(poll(570) == HumidityPollResult::waiting && bus.triggers == 3);
+    assert(poll(650) == HumidityPollResult::sample && reading.status == HumidityStatus::ready);
+
+    // A failed trigger requires a status check, but a healthy sensor needs no setup.
+    bus.connected = false;
+    assert(poll(770) == HumidityPollResult::busError);
+    bus.connected = true;
+    assert(poll(890) == HumidityPollResult::waiting && bus.checks == 4 && bus.setups == 1);
+    bus.frame.back() ^= 1;
+    assert(poll(970) == HumidityPollResult::sample && reading.status == HumidityStatus::badChecksum);
+    assert(poll(1090) == HumidityPollResult::waiting && bus.checks == 5);
+    bus.frame = {0x10, 0x80, 0, 6, 0, 0, 0xf9}; // Valid CRC, calibration lost.
+    assert(poll(1170) == HumidityPollResult::sample && reading.status == HumidityStatus::uncalibrated);
+    bus.status = 0x10;
+    assert(poll(1290) == HumidityPollResult::waiting && bus.checks == 6 && bus.setups == 2);
 }
 
 void testHeat() {
@@ -1059,16 +1105,23 @@ void testHomeTemperature() {
 
 void testService() {
     HeatMonitor monitor;
-    assert(!monitor.update(0, 200, true, true));
-    assert(!monitor.update(60000, 810, true, true));
-    assert(!monitor.update(90000, 745, true, true));
+    assert(!monitor.update(0, 200, true));
+    assert(!monitor.update(60000, 810, true));
+    assert(!monitor.update(60005, 0, false)); // Interlock during the initial drop.
+    assert(!monitor.update(90000, 745, true));
     for (unsigned now = 90100; now < 210000; now += 100) {
-        assert(!monitor.update(now, now < 110000 ? 745 : 710, now != 150000, true));
+        assert(!monitor.update(now, now < 110000 ? 745 : 710, now != 150000));
     }
-    assert(monitor.update(210000, 710, true, true));
-    assert(!monitor.update(210001, 700, false, false));
-    assert(!monitor.update(500000, 400, true, true));
-    assert(!monitor.update(630000, 400, true, true));
+    assert(!monitor.update(210000, 0, false)); // Never trip on an inhibited sample.
+    assert(monitor.update(210005, 710, true));
+    // Extended heater-off time restarts only the recovery window.
+    assert(!monitor.update(210506, 0, false));
+    assert(!monitor.update(211000, 690, true));
+    assert(!monitor.update(330999, 690, true));
+    assert(monitor.update(331000, 690, true));
+    monitor.reset();
+    assert(!monitor.update(500000, 400, true));
+    assert(!monitor.update(630000, 400, true));
 
     ScreenIdle screen;
     assert(!screen.update(59999, 1, false) && screen.update(60000, 1, false));
@@ -1082,6 +1135,13 @@ void testService() {
     assert(!screen.update(120090, 1, true));
     assert(!screen.update(300000, 1, true));
     assert(!screen.update(300100, 1, false));
+    assert(!screen.update(360099, 1, false));
+    assert(screen.update(360100, 1, false));
+    screen.wake(360101);
+    assert(!screen.off());
+    assert(!screen.update(500000, 1, true));
+    assert(!screen.update(570000, 1, false));
+    assert(screen.update(630000, 1, false));
 
     History history;
     for (unsigned i = 0; i <= 96; ++i) history.add(i * 30000, {static_cast<std::int16_t>(i), 10, 20});
@@ -1115,11 +1175,11 @@ void testService() {
     test.confirm(14520, true);
     inputs.humidityTenths = 250;
     test.update(14540, inputs, 0, false, true);
-    assert(!test.active() && test.result(TestItem::sensors) == TestResult::passed);
+    assert(!test.active() && !test.hasFailure() && test.result(TestItem::sensors) == TestResult::passed);
     test.start(TestItem::heater, 0);
     inputs.thermistorValid = false;
     test.update(5, inputs, 0, false, true);
-    assert(!test.heatRequested(inputs) && test.result(TestItem::heater) == TestResult::failed);
+    assert(test.hasFailure() && !test.heatRequested(inputs) && test.result(TestItem::heater) == TestResult::failed);
     inputs.thermistorValid = true;
     inputs.thermistorTenths = 401;
     test.start(TestItem::heater, 0);
@@ -1164,6 +1224,7 @@ int main() {
     testPrecisionHeat();
     testFanWarmup();
     testChamberCadence();
+    testChamberRecovery();
     testHeat();
     testExperimentalTemperatureLimit();
     testRecoveryAndJournal();

@@ -238,8 +238,8 @@ public:
             const auto targetTenths = static_cast<int>(target) * 10;
             const bool warmup = cycle_.phase() == Phase::drying && heatBudget > 0 &&
                                 inputs.filteredChamberTenths <= targetTenths - 50 && thermistor <= targetTenths - 60;
-            const bool monitorPermitted = heatingPermitted && !inputs.ventFaults;
-            if (heatMonitor_.update(now, thermistor, heat && hardware::heaterActive(), monitorPermitted)) {
+            const bool energized = heatingPermitted && !inputs.ventFaults && heat && hardware::heaterActive();
+            if (heatMonitor_.update(now, thermistor, energized)) {
                 cycle_.thermostatFault(now);
                 hardware::inhibitHeat();
             }
@@ -327,8 +327,11 @@ public:
         }
         if (page_ == Page::selfTest) ui_.updateTest(test_);
         if (page_ == Page::graph) ui_.updateChart(currentHistory_, cycle_.settings.fahrenheit);
-        const bool keepAwake = page_ == Page::boot || page_ == Page::powerOnWait || test_.active() || faultPage(page_) ||
-                               (page_ == Page::faultLog && faultPage(logReturn_));
+        const bool keepAwake = page_ == Page::boot || page_ == Page::powerOnWait || test_.active() ||
+                               cycle_.notice() != Notice::none || retrySave_ || faultPage(page_) ||
+                               (page_ == Page::faultLog && faultPage(logReturn_)) ||
+                               page_ == Page::lid || page_ == Page::waitForSensors || page_ == Page::testUnavailable ||
+                               (page_ == Page::selfTest && test_.hasFailure());
         screenIdle.update(now, sleepMinutes[cycle_.settings.displayTimeout], keepAwake);
         applyBacklight();
     }
@@ -358,6 +361,8 @@ private:
     }
 
     void recordFault(Notice notice, std::uint32_t now) {
+        screenIdle.wake(now);
+        applyBacklight();
         const auto& values = sensors_.values();
         faults_.add(notice, values.thermistorValid ? values.thermistorHundredths / 10 : FaultHistory::noTemperature);
         if (!retrySave_) checkpoint_ = true;
@@ -389,7 +394,6 @@ private:
 
     void alert(Page alertPage, Page returnPage) {
         alertReturn_ = returnPage;
-        go(alertPage);
         Notice code = Notice::none;
         switch (alertPage) {
         case Page::storageError: code = Notice::storage; break;
@@ -398,6 +402,7 @@ private:
         default: break;
         }
         if (code != Notice::none) recordFault(code, board::milliseconds());
+        go(alertPage);
     }
 
     void setNote() {
@@ -500,7 +505,8 @@ private:
             chartClockSet_ = false;
             play(Sound::start, outputNow);
         }
-        heatMonitor_.reset();
+        // Automatic lid resume continues the same program and P03 history.
+        if (trigger != StartTrigger::lidClosed) heatMonitor_.reset();
     }
 
     void showFinished(std::uint32_t now) {
@@ -1046,6 +1052,7 @@ extern "C" void firmwareTick(std::uint32_t now) {
 extern "C" void firmwareFault() {
     h1::cold::hardware::emergencyOff();
     h1::hal::buzzer::setEnabled(false);
+    h1::board::setBacklight(true);
 }
 
 extern "C" void runFirmware() {

@@ -39,6 +39,9 @@ ChamberReading decodeHumidityFrame(const std::array<std::uint8_t, 7>& frame) {
     if ((frame[0] & 0x80u) != 0) {
         return {HumidityStatus::busy, 0.0f, 0.0f};
     }
+    if ((frame[0] & 0x08u) == 0) {
+        return {HumidityStatus::uncalibrated, 0.0f, 0.0f};
+    }
 
     const std::uint32_t rawHumidity = (std::uint32_t{frame[1]} << 12)
         | (std::uint32_t{frame[2]} << 4) | (frame[3] >> 4);

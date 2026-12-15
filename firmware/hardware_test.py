@@ -278,11 +278,11 @@ class Board:
         checksum = zlib.crc32(data)
         self.cpu.mem_write(JOURNAL, struct.pack("<IIII", header, sequence, payload, checksum))
 
-    def load_config(self, seconds, power_on=None, reminder=True):
+    def load_config(self, seconds, power_on=None, reminder=True, display_timeout=0):
         sequence = 1
         total = 8 * 60 * 60 if seconds else 0
         program = 55 | (16 << 8)
-        settings = [1 | (1 << 9) | (1 << 10) | (100 << 16), program]
+        settings = [1 | (1 << 9) | (1 << 10) | (100 << 16) | (display_timeout << 24), program]
         settings += [0, 0, 0, 0, program] * 8 + [0] * 30
         header = 0x48435433
         if power_on is not None:
@@ -376,6 +376,79 @@ class Board:
             else:
                 assert self.warning_at is None and self.touch_home_used
             assert self.lid_cutoff_verified
+
+
+def test_fault_backlight(board):
+    # One-minute timeout, sound muted. Observe physical PD13 writes, not UI state.
+    board.load_config(0, power_on=0xff, reminder=False, display_timeout=1)
+    board.has_real_inputs = board.heat_enabled_by_test = True
+    board.cut_heating_after = 1 << 30
+    board.write(PC + 8, VENT_READY | 1)
+    board.write(PA + 8, 2)
+    board.expected_label = b"H01"
+    lights = []
+    start_at = fault_at = log_at = acknowledged = None
+
+    def backlight(_cpu, _access, address, _size, value, _user):
+        if value & (1 << 13):
+            if len(lights) == 3:
+                # The fault should wake the screen before LVGL builds the dialog.
+                assert not board.saw_screen_label
+            if len(lights) == 4:
+                assert acknowledged is not None and board.read(board.ticks) - acknowledged >= 59995
+            lights.append(address == 0x40011410)
+
+    def sample(cpu, _address, _size, _user):
+        nonlocal fault_at, log_at, acknowledged
+        now = board.read(board.ticks)
+        if board.started_heating_at is not None and len(lights) == 2:
+            # Keep the fan feedback and thermistor samples fresh while advancing to sleep.
+            board.write(board.ticks, now + 200)
+        if board.saw_screen_label and fault_at is None:
+            assert lights == [False, True, False, True], lights
+            assert not board.heating
+            fault_at = now
+            board.expected_label = b"Heater at error"
+            board.saw_screen_label = False
+            board.write(board.ticks, now + 120000)
+        if board.saw_screen_label and log_at is None:
+            log_at = now
+            board.write(board.ticks, now + 120000)
+        if fault_at is not None and board.home_at > fault_at and acknowledged is None:
+            acknowledged = now
+            board.write(board.ticks, now + 59900)
+        if acknowledged is not None and now - acknowledged >= 60010:
+            cpu.emu_stop()
+            return
+        failed = len(lights) == 3
+        cpu.mem_write(cpu.reg_read(UC_ARM_REG_R2), struct.pack("<Iff", 0, 23.0, 30.0))
+        cpu.reg_write(UC_ARM_REG_R0, 2 if failed else 1)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def touch(cpu, _address, _size, _user):
+        nonlocal start_at
+        now = board.read(board.ticks)
+        if board.home_at is not None and start_at is None:
+            start_at = board.home_at + 100
+        hit = start_at is not None and 0 <= now - start_at < 55
+        point = (340, 270)
+        if fault_at is not None and 120100 <= now - fault_at < 120155:
+            hit, point = True, (110, 247)  # Open Error log.
+        if log_at is not None and 120100 <= now - log_at < 120155:
+            hit, point = True, (61, 34)  # Back to H01.
+        if log_at is not None and 120300 <= now - log_at < 120355:
+            hit, point = True, (350, 247)  # Acknowledge H01.
+        cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", *point))
+        cpu.reg_write(UC_ARM_REG_R0, int(hit))
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    board.cpu.hook_add(UC_HOOK_MEM_WRITE, backlight, begin=0x40011410, end=0x40011414)
+    for callback, name in ((sample, "h1::HumiditySensor::poll(unsigned long, h1::ChamberReading&)"),
+                           (touch, "h1::board::Touchscreen::read(h1::board::TouchPoint&)")):
+        board.cpu.hook_add(UC_HOOK_CODE, callback, begin=board.symbols[name], end=board.symbols[name])
+    board.boot()
+    assert log_at is not None and acknowledged is not None, (lights, fault_at, log_at, acknowledged)
+    assert lights == [False, True, False, True, False], lights
 
 
 def test_filament_profile_flow(board):
@@ -1326,6 +1399,7 @@ def main():
     Board(args.image, args.nm).start_control_scenario()
     Board(args.image, args.nm).start_control_scenario(reminder=False)
     Board(args.image, args.nm).start_control_scenario(fault="sensor")
+    test_fault_backlight(Board(args.image, args.nm))
     Board(args.image, args.nm).start_control_scenario(fault="over_temperature")
     print("ARM clocks, LCD, STEP, buzzer volume, journal, lid, fan PWM, isolated vent outputs, profile saving and heated touchscreen cycle passed.")
     test_uart(Board(args.image, args.nm))
