@@ -69,7 +69,7 @@ Vent pulse arithmetic: 6 openings per hour, so 12 vent movements per hour. A 2-h
 | [firmware/cycle.hpp](../../firmware/cycle.hpp), [firmware/cycle.cpp](../../firmware/cycle.cpp) | `AutoMaintain` settings struct in `Settings` and validation in `Settings::valid()`. `StartTrigger::automatic`. An `automatic_` flag on `Cycle`, a time-at-temperature counter, the run cap, the vent pulse schedule in `outputs()`, rotation forced off, and automatic return to `idle` on finish |
 | [firmware/app.cpp](../../firmware/app.cpp) | Trigger evaluation in `Application::update` (debounce, off timer, touch idle, page handling), Stop disables auto maintain, fault blocking, no start or finish sound for automatic runs |
 | [firmware/storage.cpp](../../firmware/storage.cpp) | One new payload word. See below |
-| [firmware/beta_ui.cpp](../../firmware/beta_ui.cpp) and its header | Settings page with switch and three sliders. Home status for armed, waiting (off timer) and running |
+| [firmware/ui.cpp](../../firmware/ui.cpp) and its header | Settings page with switch and three sliders. Home status for armed, waiting (off timer) and running |
 | [firmware/uart.cpp](../../firmware/uart.cpp) | Optional: report the auto state in telemetry |
 | [README.md](../../README.md) | Feature description once implemented |
 

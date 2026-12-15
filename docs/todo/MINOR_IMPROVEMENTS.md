@@ -19,7 +19,7 @@
 
 ## 1. Swap a spool without stopping
 
-**Today.** Opening the lid during drying pauses the cycle and shows *"Drying is paused. Close the lid to resume automatically."* with only **Stop cycle** ([beta_ui.cpp](../../firmware/beta_ui.cpp), `Page::lid`). The program cannot be changed from there: `Cycle::optionsEditable()` requires a pause without a notice, and a lid pause carries `Notice::lid`. The two workarounds are both poor:
+**Today.** Opening the lid during drying pauses the cycle and shows *"Drying is paused. Close the lid to resume automatically."* with only **Stop cycle** ([ui.cpp](../../firmware/ui.cpp), `Page::lid`). The program cannot be changed from there: `Cycle::optionsEditable()` requires a pause without a notice, and a lid pause carries `Notice::lid`. The two workarounds are both poor:
 
 - **Stop, select, Start.** Three screens, a finish chime and the filament reminder; the graph is cleared.
 - **Close the lid, Pause, change program, Resume.** The new spool inherits the old spool's elapsed time, because `adjustPausedProgram` keeps `elapsedAtPauseMs_`. A swapped spool should get a fresh timer.
@@ -125,7 +125,7 @@ The humidity early-stop timer already resets in `start()`. Saving after `newSpoo
 | Stored drying time: custom, profiles, last program (8 bits × 30 min) | 127.5 h | 144 slots, fits |
 | Cycle timers in ms (`remainingMs_`, `effectiveMs_`, `stableHumidityMs_`) and the humidity hold product `holdMinutes * 60 * 1000` | 49.7 days | 259,200,000 ms, fits |
 | Journal `totalSeconds` (`maxTimedSeconds`, below the 2^30 flag bit) | 49.7 days | 259,200 s, fits |
-| Time display, `duration()` in [beta_ui.cpp](../../firmware/beta_ui.cpp) | `%02u:%02u` | Shows `72:00` |
+| Time display, `duration()` in [ui.cpp](../../firmware/ui.cpp) | `%02u:%02u` | Shows `72:00` |
 | Drying graph | 96 points, interval doubles when full | One point per 64 min at 72 h |
 | Flash wear | 100,000 cycles | About 40 erases per page per 72 h cycle; not a limit |
 
