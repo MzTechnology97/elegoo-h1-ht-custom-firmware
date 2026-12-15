@@ -1244,6 +1244,25 @@ def test_boot(board, recovery=False, muted=False, uart=False):
     assert board.read(0x40000000) == int(uart)
 
 
+def test_stack_guard(board):
+    # Boot fills the guard band. A damaged word makes the next SysTick stop all outputs.
+    test_boot(board)
+    start, end = board.symbols["_stack_guard_start"], board.symbols["_stack_guard_end"]
+    assert end - start == 32 and board.symbols["_code_end"] <= 0x08040000
+    assert bytes(board.cpu.mem_read(start, end - start)) == struct.pack("<I", 0x5AC3A53C) * 8
+    board.booting = False
+    board.call("SysTick_Handler")
+
+    entered = []
+    handler = board.symbols["Default_Handler"]
+    board.cpu.hook_add(UC_HOOK_CODE, lambda *_: entered.append(True), begin=handler, end=handler)
+    board.write(end - 4, 0)
+    board.cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+    board.cpu.emu_start(board.symbols["SysTick_Handler"] | 1, RETURN, count=50_000)
+    assert entered, "Damaged stack guard did not reach the fault handler"
+    assert not board.heating and not board.read(FAN_COMPARE)
+
+
 class GpioI2cSlave:
     def __init__(self, clock_pin, data_pin, address, response):
         self.scl_pin, self.sda_pin = 1 << clock_pin, 1 << data_pin
@@ -1391,6 +1410,7 @@ def main():
     test_boot(Board(args.image, args.nm))
     test_boot(Board(args.image, args.nm), recovery=True)
     test_boot(Board(args.image, args.nm), muted=True)
+    test_stack_guard(Board(args.image, args.nm))
     test_startup_requires_power_on(Board(args.image, args.nm), (1 << 27) | (1 << 28))
     test_startup_requires_power_on(Board(args.image, args.nm), 1 << 29)
     test_startup_requires_power_on(Board(args.image, args.nm), 1 << 27, previous_format=True)

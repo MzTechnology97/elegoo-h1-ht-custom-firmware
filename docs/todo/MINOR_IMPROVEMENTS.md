@@ -1,6 +1,6 @@
 # Minor improvements: plan
 
-**Status.** Written against Beta 0.19. Beta 0.20 implements items 2, 7 and 8. For item 9 it supports up to 96 hours with quick choices and 30-minute adjustments. The custom humidity hold uses a spare option bit so it can reach 95 h 30 min. The sections below preserve the original proposals. For automatic humidity-triggered runs, see [AUTO_MAINTAIN.md](AUTO_MAINTAIN.md).
+**Status.** Written against Beta 0.19. Beta 0.20 implements items 2, 7 and 8. For item 9 it supports up to 96 hours with quick choices and 30-minute adjustments. The custom humidity hold uses a spare option bit so it can reach 95 h 30 min. After Beta 0.21, the linker implements item 4 for program code only: constant data such as font images already extends past the boundary and only reads more slowly. The sections below preserve the original proposals. For automatic humidity-triggered runs, see [AUTO_MAINTAIN.md](AUTO_MAINTAIN.md).
 
 ## Summary
 
