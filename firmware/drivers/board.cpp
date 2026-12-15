@@ -8,6 +8,8 @@ extern std::uint32_t _data_end;
 extern std::uint32_t _data_load;
 extern std::uint32_t _bss_start;
 extern std::uint32_t _bss_end;
+extern std::uint32_t _stack_guard_start;
+extern std::uint32_t _stack_guard_end;
 void runFirmware();
 [[gnu::weak]] void firmwareTick(std::uint32_t) {}
 [[gnu::weak]] void firmwareFault() {}
@@ -32,6 +34,22 @@ bool waitRegister(std::uint32_t address, std::uint32_t mask, std::uint32_t value
     return false;
 }
 
+// The stack grows down toward the fixed data. A changed guard word means it went too far.
+constexpr std::uint32_t stackGuardPattern = 0x5ac3a53cu;
+
+void armStackGuard() {
+    for (auto* word = &_stack_guard_start; word != &_stack_guard_end; ++word) {
+        *static_cast<volatile std::uint32_t*>(word) = stackGuardPattern;
+    }
+}
+
+bool stackGuardIntact() {
+    for (const auto* word = &_stack_guard_start; word != &_stack_guard_end; ++word) {
+        if (*static_cast<const volatile std::uint32_t*>(word) != stackGuardPattern) return false;
+    }
+    return true;
+}
+
 }
 
 extern "C" [[noreturn]] void Default_Handler() {
@@ -44,6 +62,8 @@ extern "C" [[noreturn]] void Default_Handler() {
 }
 
 extern "C" void SysTick_Handler() {
+    // Checked every millisecond, so an overflow is caught even during a long screen redraw.
+    if (!stackGuardIntact()) Default_Handler();
     ++ticks;
     firmwareTick(ticks);
 }
@@ -57,6 +77,7 @@ extern "C" [[gnu::used, noreturn]] void boot() {
     for (auto* address = &_bss_start; address != &_bss_end; ++address) {
         *address = 0;
     }
+    armStackGuard();
     h1::board::initialize();
     runFirmware();
     Default_Handler();
