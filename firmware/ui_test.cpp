@@ -522,6 +522,50 @@ int main(int argc, char* argv[]) {
     tap(ui, 36, 30, Action::back);
     cycle.settings.uartEnabled = false;
 
+    Cycle experiment;
+    ui.show(Page::experimental, experiment);
+    tick();
+    auto* experimentList = lv_obj_get_child(lv_scr_act(), -1);
+    lv_obj_scroll_to_y(experimentList, LV_COORD_MAX, LV_ANIM_OFF);
+    tick();
+    for (int i = 4; i <= 5; ++i) {
+        auto* row = lv_obj_get_child(experimentList, i);
+        assert(!lv_obj_has_state(lv_obj_get_child(row, -1), LV_STATE_CHECKED));
+        tap(ui, 240, (row->coords.y1 + row->coords.y2) / 2, i == 4 ? Action::fastRotation : Action::nonStop);
+    }
+    experiment.settings.setFastRotation(true);
+    experiment.setNonStop(true);
+    ui.show(Page::experimental, experiment);
+    saveFrame(output, "experimental-rotation-nonstop");
+    experiment.settings.rotation = Rotation::continuous;
+    ui.show(Page::spoolRotation, experiment);
+    ui.update(experiment, sample);
+    tick();
+    tap(ui, 439, 248, Action::rotationSpeed);
+    assert(ui.sliderValue() == 6);
+    experiment.settings.rotationSpeed = 200;
+    ui.update(experiment, sample);
+    assert(hasLabel(lv_scr_act(), "200%"));
+    saveFrame(output, "spool-rotation-200");
+    ui.show(Page::home, experiment);
+    ui.update(experiment, sample);
+    assert(hasLabel(lv_scr_act(), "Non-stop") && hasLabel(lv_scr_act(), "Until stopped"));
+    ui.show(Page::start, experiment);
+    assert(hasLabel(lv_scr_act(), "Start non-stop drying?"));
+    saveFrame(output, "nonstop-start");
+    tap(ui, 355, 245, Action::confirm);
+    assert(experiment.start(0, ready) == StartResult::started);
+    auto heated = ready;
+    heated.thermistorTenths = 540;
+    experiment.update(100 * 3600000 + 61000, heated);
+    ui.show(Page::home, experiment);
+    ui.update(experiment, sample);
+    assert(hasLabel(lv_scr_act(), "Non-stop") && hasLabel(lv_scr_act(), "100:01"));
+    saveFrame(output, "nonstop-active");
+    ui.show(Page::chamber, experiment);
+    ui.update(experiment, sample);
+    assert(hasLabel(lv_scr_act(), "Non-stop elapsed") && hasLabel(lv_scr_act(), "100:01"));
+
     ui.show(Page::units, cycle);
     tick();
     tap(ui, 353, 123, Action::fahrenheit);
@@ -556,8 +600,8 @@ int main(int argc, char* argv[]) {
     cycle.settings.fahrenheit = false;
     History history;
     for (unsigned i = 0; i < 40; ++i) {
-        history.add(i * 30000, {static_cast<std::int16_t>(240 + 9 * i),
-                                static_cast<std::int16_t>(300 + 12 * i), static_cast<std::int16_t>(520 - 8 * i)});
+        history.add(i * 30, {static_cast<std::int16_t>(240 + 9 * i),
+                             static_cast<std::int16_t>(300 + 12 * i), static_cast<std::int16_t>(520 - 8 * i)});
     }
     FaultHistory faults;
     for (unsigned i = 0; i < FaultHistory::capacity; ++i) faults.add(Notice::thermostat, 733);

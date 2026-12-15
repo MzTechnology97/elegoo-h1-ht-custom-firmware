@@ -102,15 +102,15 @@ bool ScreenIdle::touch(std::uint32_t now, bool down) {
     return !swallowing_;
 }
 
-void History::add(std::uint32_t now, ChartSample sample) {
-    if (count_ && now - at_ < interval_) return;
+void History::add(std::uint32_t elapsedSeconds, ChartSample sample) {
+    if (count_ && elapsedSeconds - at_ < interval_) return;
     if (count_ == capacity) {
         for (unsigned i = 0; i < capacity / 2; ++i) samples_[i] = samples_[i * 2];
         count_ /= 2;
         interval_ *= 2;
     }
     samples_[count_++] = sample;
-    at_ = now;
+    at_ = elapsedSeconds;
 }
 
 void SelfTest::start(TestItem item, std::uint32_t now) {

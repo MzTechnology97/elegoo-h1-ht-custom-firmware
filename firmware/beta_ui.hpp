@@ -24,7 +24,8 @@ enum class Action : unsigned {
     uartToggle = 128, uartMessages, temperatureLimit, setHumidityHold,
     powerOnSettings, powerOnOff, powerOnLast, choosePowerOnProfile, filamentReminder,
     rotationOff, rotationInterval, rotationContinuous, rotationSpeed, rotationRuns, fanControl, precisionHeat,
-    chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h
+    chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h,
+    fastRotation, nonStop
 };
 
 struct Readings {
@@ -79,6 +80,7 @@ private:
     Action selectedTab_ = Action::none;
     lv_obj_t* homeAction_ = nullptr;
     bool homeHasCycle_ = false;
+    bool homeNonStop_ = false;
     bool homeFahrenheit_ = false;
     unsigned homeProfile_ = 0;
     unsigned homeTarget_ = 0;
@@ -105,6 +107,7 @@ private:
     lv_obj_t* list_ = nullptr;
     lv_coord_t optionsScroll_ = 0;
     lv_coord_t settingsScroll_ = 0;
+    lv_coord_t experimentalScroll_ = 0;
     lv_coord_t profileScroll_[2]{};
     bool namedProfiles_ = false;
     std::uint32_t readoutAt_ = 0;

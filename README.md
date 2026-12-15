@@ -12,6 +12,7 @@ An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get
 
 ## Beta 0.21 source changes
 
+- **Two optional experiments** add non-stop drying and continuous spool speeds up to 200% ([#2](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/2)). Both are off by default. See [Experimental features](#experimental-features) for setup and limitations.
 - **Fault alerts wake the touchscreen**, even with sound muted. The screen stays on while a fault is active, including when you open the error log from the alert. Once you clear the alert and any pending storage error is resolved, the full screen timeout starts again.
 - **P03 thermostat monitoring** retains the heater's warm-up and peak temperature across brief interruptions and automatic lid resumes ([#3](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/3)).
 - **Chamber sensor recovery** checks sensor status again after failed reads, failed measurement commands and invalid samples. The firmware repeats setup when needed ([#4](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/4)).
@@ -66,12 +67,21 @@ Pause an active cycle to edit its options, including the manual fan. Changing th
 
 The latest graph is accessible on the finish screen and under **Home → Graph**. Pausing and resuming preserves measurements; starting a fresh cycle or powering off clears the graph stored in RAM.
 
-**Options → Spool rotation** offers continuous rotation at 50%, 75% or 100% speed, or interval rotation with one to five one-minute runs per ten minutes. A secure-filament reminder is also available.
+**Options → Spool rotation** offers continuous rotation at 50%, 75% or 100% speed by default, or interval rotation with one to five one-minute runs per ten minutes. A secure-filament reminder is also available.
 
 </details>
 
+### Experimental features
+
+Open **Settings → Experimental** and scroll down. The following two switches are new in Beta 0.21.
+
+- **Spool speed up to 200%** unlocks 125%, 150%, 175% and 200% under **Options → Spool rotation → Continuous**. Pause an active cycle before changing speed. The dryer remembers the selection. Switching the experiment off brings higher speeds back to 100%. Interval rotation and diagnostics keep their normal speed.
+- **Non-stop drying** applies to one manually started run. Enable it before starting, then confirm **Start non-stop drying?** on the touchscreen. It ignores the profile's time and humidity stop conditions for this run. Home shows elapsed drying time in hours and minutes. Pausing freezes the clock. Stop or restart clears the mode and preserves the profile. An interrupted non-stop run blocks automatic startup and requires a fresh manual start. It does not replace the last timed or humidity program.
+
+Supervise these experiments. Long runs and higher speeds with a loaded spool have not been verified on a physical dryer.
+
 <details>
-<summary><strong>Experimental features</strong></summary>
+<summary><strong>Other experiments</strong></summary>
 
 - **Precision thermostat:** uses both heater and chamber temperature measurements and reduces heating pulses near the setpoint. At 55°C, the intended band is 53–57°C after warm-up; this has not yet been validated on physical hardware.
 - **UART telemetry:** see the [UART documentation](docs/uart-experiment.md) for wiring, serial settings and telemetry fields.
@@ -187,10 +197,11 @@ Since Beta 0.19, the touchscreen and chamber sensor use GPIO-driven I²C followi
 | LVGL touchscreen tests | Passed |
 | Cortex-M4 register emulation | Passed |
 | On-device fault handling and backlight tests | Pending |
+| Physical spool tests above 100% | Pending |
 | Physical long-duration test | Pending |
 | Physical thermostat accuracy measurements | Pending |
 
-Automated tests cover simulated 96-hour drying, 30-second recovery checkpoints, long humidity holds, legacy time records and motor stop/restart around flash erase operations. These tests do not establish physical safety or temperature accuracy.
+Automated tests cover simulated 96-hour drying, 30-second recovery checkpoints, long humidity holds, legacy time records and motor stop/restart around flash erase operations. Non-stop tests span 51 simulated days, including millisecond clock rollover. The emulator checks motor pulse timing up to 200%. These tests do not establish physical safety or temperature accuracy.
 
 <details>
 <summary><strong>Run hardware emulation tests</strong></summary>

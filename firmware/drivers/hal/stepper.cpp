@@ -15,19 +15,25 @@ constexpr unsigned irq = 50;
 constexpr std::uint16_t stepHighUs = 40;
 constexpr unsigned minimumLeadUs = 16;
 constexpr unsigned initialStepsPerSecond = 125;
-constexpr unsigned fullStepsPerSecond = 500;
+constexpr unsigned nominalStepsPerSecond = 500;
+constexpr unsigned maxSpeedPercent = 200;
 constexpr unsigned accelerationMs = 650;
 volatile bool running;
 unsigned targetStepsPerSecond;
+unsigned rampMs;
 bool high;
 std::uint16_t plannedRise;
 std::uint32_t startedAt;
 
 unsigned stepPeriod() {
+    if (!rampMs) return 1000000 / targetStepsPerSecond;
     const auto elapsed = milliseconds() - startedAt;
-    if (elapsed >= accelerationMs) return 1000000 / targetStepsPerSecond;
+    if (elapsed >= rampMs) {
+        rampMs = 0; // Do not restart the ramp when milliseconds() wraps.
+        return 1000000 / targetStepsPerSecond;
+    }
     const auto rate = initialStepsPerSecond +
-                      (targetStepsPerSecond - initialStepsPerSecond) * elapsed / accelerationMs;
+                      (targetStepsPerSecond - initialStepsPerSecond) * elapsed / rampMs;
     return 1000000 / rate;
 }
 }
@@ -84,11 +90,14 @@ void setRotating(bool rotate, unsigned speedPercent) {
         if (running) emergencyStop();
         return;
     }
-    const auto speed = speedPercent < 50 ? 50u : (speedPercent > 100 ? 100u : speedPercent);
-    const auto target = fullStepsPerSecond * speed / 100;
+    const auto speed = speedPercent < 50 ? 50u : (speedPercent > maxSpeedPercent ? maxSpeedPercent : speedPercent);
+    const auto target = nominalStepsPerSecond * speed / 100;
     if (running && target == targetStepsPerSecond) return;
     if (running) emergencyStop();
     targetStepsPerSecond = target;
+    // Extend the ramp above 100% to keep the original acceleration.
+    rampMs = target <= nominalStepsPerSecond ? accelerationMs :
+             accelerationMs * (target - initialStepsPerSecond) / (nominalStepsPerSecond - initialStepsPerSecond);
     startedAt = milliseconds();
     plannedRise = static_cast<std::uint16_t>(1000000 / initialStepsPerSecond);
     high = false;

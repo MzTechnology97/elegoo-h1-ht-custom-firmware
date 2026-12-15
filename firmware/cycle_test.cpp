@@ -118,6 +118,88 @@ void testContinuousRotation() {
     }
 }
 
+void testFastRotation() {
+    flash.fill(erased);
+    Journal journal;
+    Cycle cycle;
+    auto& settings = cycle.settings;
+    settings.rotation = Rotation::continuous;
+    settings.rotationSpeed = 125;
+    assert(!settings.valid() && !journal.save(cycle.snapshot()));
+    settings.setFastRotation(true);
+    settings.precisionHeat = true;
+    settings.rotationRuns = 5;
+    for (unsigned speed = 50; speed <= 200; speed += 25) {
+        settings.rotationSpeed = speed;
+        assert(journal.save(cycle.snapshot()));
+        auto saved = journal.load();
+        assert(saved.settings.fastRotation && saved.settings.rotationSpeed == speed);
+        assert(saved.settings.precisionHeat && saved.settings.rotationRuns == 5);
+        Cycle restored(saved);
+        assert(restored.start(0, ready) == StartResult::started);
+        restored.update(1, ready);
+        assert(restored.outputs(1).motor && restored.outputs(1).motorSpeed == speed);
+    }
+    settings.rotationSpeed = 225;
+    assert(!settings.valid());
+    settings.rotationSpeed = 200;
+    settings.rotation = Rotation::interval;
+    assert(cycle.outputs(0).motorSpeed == 100);
+    settings.setFastRotation(false);
+    assert(settings.rotationSpeed == 100 && journal.save(cycle.snapshot()));
+    assert(!journal.load().settings.fastRotation);
+}
+
+void testNonStop() {
+    flash.fill(erased);
+    Journal journal;
+    Cycle cycle;
+    cycle.selectCustom(55, 60, 20, 30);
+    assert(cycle.settings.setPowerOnProfile(0));
+    cycle.setNonStop(true);
+    assert(!cycle.canStartOnPowerOn());
+    auto warm = ready;
+    warm.thermistorTenths = warm.chamberTenths = warm.filteredChamberTenths = 540;
+    warm.humidityTenths = 180;
+    warm.openAirPath = true;
+    assert(cycle.start(0, warm) == StartResult::started);
+    assert(journal.save(cycle.snapshot()));
+    Cycle reboot(journal.load());
+    assert(reboot.phase() == Phase::idle && !reboot.nonStop() && !reboot.canStartOnPowerOn());
+    assert(reboot.start(1, warm, StartTrigger::powerOn) == StartResult::unavailable);
+
+    // Both the humidity hold and the configured hour must pass without finishing.
+    for (unsigned now = 0; now <= 3600000; now += 250) cycle.update(now, warm);
+    assert(cycle.running() && cycle.elapsedSeconds() == 3600 && cycle.effectiveSeconds() == 3300);
+    cycle.pause(3600000);
+    cycle.setNonStop(false);
+    assert(cycle.nonStop() && !cycle.outputs(3600000).motor);
+    assert(cycle.start(3700000, warm) == StartResult::started);
+    // Exercise elapsed time and interval rotation through the 32-bit tick rollover.
+    constexpr unsigned hours = 51 * 24;
+    std::uint32_t now = 3700000;
+    for (unsigned hour = 1; hour <= hours; ++hour) {
+        now += 3600000;
+        cycle.update(now, warm);
+        assert(cycle.running() && cycle.elapsedSeconds() == (hour + 1) * 3600);
+        assert(cycle.outputs(now).motor && !cycle.outputs(now + 60000).motor);
+    }
+    auto lid = warm;
+    lid.lidOpen = true;
+    cycle.update(now + 10, lid);
+    assert(cycle.waitingForLid() && !cycle.outputs(now + 10).motor);
+    assert(cycle.start(now + 200, warm, StartTrigger::lidClosed) == StartResult::started);
+    auto fault = warm;
+    fault.chamberValid = false;
+    cycle.update(now + 300, fault);
+    assert(cycle.notice() == Notice::humidity && !cycle.running() && !cycle.outputs(now + 300).motor);
+    cycle.acknowledge();
+    assert(cycle.start(now + 400, warm) == StartResult::started && cycle.nonStop());
+    cycle.stop();
+    assert(!cycle.nonStop() && cycle.seconds() == 3600 && cycle.settings.humidityHoldMinutes() == 30);
+    assert(journal.save(cycle.snapshot()) && Cycle(journal.load()).canStartOnPowerOn());
+}
+
 void testTiming() {
     Cycle cycle;
     assert(cycle.start(20, {}) == StartResult::waitingForSensors);
@@ -1144,7 +1226,7 @@ void testService() {
     assert(screen.update(630000, 1, false));
 
     History history;
-    for (unsigned i = 0; i <= 96; ++i) history.add(i * 30000, {static_cast<std::int16_t>(i), 10, 20});
+    for (unsigned i = 0; i <= 96; ++i) history.add(i * 30, {static_cast<std::int16_t>(i), 10, 20});
     assert(history.size() == 49 && history.intervalSeconds() == 60);
     assert(history[0].chamber == 0 && history[48].chamber == 96);
 
@@ -1211,6 +1293,8 @@ int main() {
     testManualFan();
     testVentContactDuringDrying();
     testContinuousRotation();
+    testFastRotation();
+    testNonStop();
     testTiming();
     testDryingAt85();
     testWarmAndWrap();

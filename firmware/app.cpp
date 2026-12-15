@@ -303,7 +303,7 @@ public:
             }
         }
         const bool saveDue = checkpoint_ || (deferredSave_ && now - settingsChangedAt_ >= 750) || (retrySave_ ? now - saveAt_ >= 5000 :
-                              (cycle_.running() && now - saveAt_ >= 30000));
+                              (cycle_.running() && !cycle_.nonStop() && now - saveAt_ >= 30000));
         if (saveDue && (!rotating || journal_.canSaveWithoutErase())) {
             checkpoint_ = false;
             deferredSave_ = false;
@@ -339,12 +339,12 @@ public:
 private:
     void sampleChart(const Inputs& inputs) {
         const auto& values = sensors_.values();
-        const auto elapsedSeconds = cycle_.totalSeconds() - cycle_.seconds();
+        const auto elapsedSeconds = cycle_.elapsedSeconds();
         if (!chartClockSet_) {
             chartClockSet_ = true;
             chartOrigin_ = elapsedSeconds;
         }
-        currentHistory_.add((elapsedSeconds - chartOrigin_) * 1000, {
+        currentHistory_.add(elapsedSeconds - chartOrigin_, {
             values.chamberValid ? static_cast<std::int16_t>(values.chamberHundredths / 10) : ChartSample::missing,
             values.thermistorValid ? static_cast<std::int16_t>(values.thermistorHundredths / 10) : ChartSample::missing,
             inputs.humidityTenths < 0 ? ChartSample::missing : static_cast<std::int16_t>(inputs.humidityTenths)
@@ -862,7 +862,7 @@ private:
         }
         case Action::back: back(now); break;
         case Action::start:
-            if (cycle_.settings.filamentReminder) go(Page::start);
+            if (cycle_.nonStop() || cycle_.settings.filamentReminder) go(Page::start);
             else start(now, inputs);
             break;
         case Action::pause:
@@ -942,6 +942,16 @@ private:
             deferSave(now);
             break;
         case Action::experimental: go(Page::experimental); break;
+        case Action::fastRotation:
+            if (!cycle_.optionsEditable()) break;
+            cycle_.settings.setFastRotation(!cycle_.settings.fastRotation);
+            checkpoint_ = true;
+            go(Page::experimental);
+            break;
+        case Action::nonStop:
+            cycle_.setNonStop(!cycle_.nonStop());
+            go(Page::experimental);
+            break;
         case Action::precisionHeat:
             if (cycle_.cycleExists()) break;
             cycle_.settings.precisionHeat = !cycle_.settings.precisionHeat;

@@ -771,12 +771,18 @@ def test_step_timing(board):
     assert wrapped
     board.call(rotate, False, 100)
     assert board.read(PC + 0x0C) & (MOTOR_DISABLED | MOTOR_STEP) == MOTOR_DISABLED
-    for speed, period in ((50, 4000), (75, 2666)):
+    for speed, period in ((50, 4000), (75, 2666), (125, 1600), (150, 1333), (175, 1142), (200, 1000), (225, 1000)):
         board.write(board.ticks, 1200)
         board.call(rotate, True, speed)
         assert board.read(STEP_TIMER + 0x34) == 8000
-        assert board.step(at_ms=1850) == (True, 40)
-        assert board.step(at_ms=1850) == (False, period - 40)
+        if speed > 100:
+            assert board.step(at_ms=1850) == (True, 40)
+            assert board.step(at_ms=1850) == (False, 1960)
+        assert board.step(at_ms=2800) == (True, 40)
+        assert board.step(at_ms=2800) == (False, period - 40)
+        # A long run wrapping back to its start tick must stay at the target rate.
+        assert board.step(at_ms=1200) == (True, 40)
+        assert board.step(at_ms=1200) == (False, period - 40)
         board.call(rotate, False, 100)
 
 

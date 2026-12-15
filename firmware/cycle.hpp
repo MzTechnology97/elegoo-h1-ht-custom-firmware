@@ -65,6 +65,7 @@ struct DryingProgram {
 enum class Rotation { off, interval, continuous };
 inline constexpr unsigned minRotationSpeed = 50;
 inline constexpr unsigned maxRotationSpeed = 100;
+inline constexpr unsigned extendedRotationSpeed = 200;
 inline constexpr unsigned rotationSpeedStep = 25;
 inline constexpr unsigned defaultRotationRuns = 2;
 inline constexpr unsigned maxRotationRuns = 5;
@@ -91,6 +92,13 @@ struct Settings {
     unsigned rotationSpeed = maxRotationSpeed;
     unsigned rotationRuns = defaultRotationRuns;
     bool precisionHeat = false;
+    bool fastRotation = false;
+
+    unsigned rotationLimit() const { return fastRotation ? extendedRotationSpeed : maxRotationSpeed; }
+    void setFastRotation(bool enabled) {
+        fastRotation = enabled;
+        if (rotationSpeed > rotationLimit()) rotationSpeed = rotationLimit();
+    }
 
     bool custom() const { return profile == customProfile; }
     bool named() const { return profile >= firstSavedProfile; }
@@ -167,7 +175,10 @@ public:
     void selectCustom(unsigned temperature, unsigned minutes, unsigned humidity = 0, unsigned humidityHoldMinutes = 0);
     void thermostatFault(std::uint32_t now);
     unsigned totalSeconds() const { return totalSeconds_; }
-    unsigned effectiveSeconds() const { return effectiveMs_ / 1000; }
+    unsigned effectiveSeconds() const { return static_cast<unsigned>(effectiveMs_ / 1000); }
+    unsigned elapsedSeconds() const { return static_cast<unsigned>(elapsedMs_ / 1000); }
+    bool nonStop() const { return nonStop_; }
+    void setNonStop(bool enabled) { if (phase_ == Phase::idle) nonStop_ = enabled; }
     Completion completion() const { return completion_; }
 
     Settings settings{};
@@ -197,12 +208,12 @@ private:
     Phase phase_ = Phase::idle;
     Notice notice_ = Notice::none;
     VentTarget vents_ = VentTarget::hold;
-    unsigned remainingMs_ = 0;
+    bool nonStop_ = false;
     unsigned totalSeconds_ = 0;
-    unsigned elapsedAtPauseMs_ = 0;
+    std::uint64_t elapsedMs_ = 0;
     Completion completion_ = Completion::time;
     void trackExposure(unsigned elapsed, const Inputs& inputs, int target);
-    unsigned effectiveMs_ = 0;
+    std::uint64_t effectiveMs_ = 0;
     unsigned stableChamberMs_ = 0;
     unsigned stableHumidityMs_ = 0;
     bool previousChamberOk_ = false;

@@ -64,16 +64,16 @@ struct ChartSample {
 class History {
 public:
     static constexpr unsigned capacity = 96;
-    void clear() { count_ = 0; interval_ = 30000; }
-    void add(std::uint32_t now, ChartSample sample);
+    void clear() { count_ = 0; interval_ = 30; }
+    void add(std::uint32_t elapsedSeconds, ChartSample sample);
     unsigned size() const { return count_; }
-    unsigned intervalSeconds() const { return interval_ / 1000; }
+    unsigned intervalSeconds() const { return interval_; }
     const ChartSample& operator[](unsigned index) const { return samples_[index]; }
 
 private:
     std::array<ChartSample, capacity> samples_{};
     unsigned count_ = 0;
-    std::uint32_t interval_ = 30000;
+    std::uint32_t interval_ = 30;
     std::uint32_t at_ = 0;
 };
 

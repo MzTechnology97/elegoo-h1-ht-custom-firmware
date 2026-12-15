@@ -25,6 +25,8 @@ constexpr unsigned rotationRunsShift = 19;
 // Extra bits in the program-options word were zero in Beta 0.19.
 constexpr unsigned precisionHeatFlag = 1u << 22;
 constexpr unsigned customHoldHighBit = 1u << 23;
+constexpr unsigned fastRotationFlag = 1u << 24;
+constexpr unsigned extraSpeedShift = 25;
 constexpr unsigned checkpointWords = 4;
 constexpr unsigned fullWords = 80;
 constexpr unsigned payloadAt = 5;
@@ -72,12 +74,15 @@ Payload pack(const Settings& s, const FaultHistory& faults) {
                      ((item.humidityHoldMinutes / customTimeStepMinutes) << 24);
     }
     for (auto entry : faults.entries) data[at++] = entry;
-    const auto speed = (maxRotationSpeed - s.rotationSpeed) / rotationSpeedStep;
+    // Keep the legacy speed at 100% for older firmware when using the extended range.
+    const auto speed = s.rotationSpeed < maxRotationSpeed ? (maxRotationSpeed - s.rotationSpeed) / rotationSpeedStep : 0;
+    const auto extra = s.rotationSpeed > maxRotationSpeed ? (s.rotationSpeed - maxRotationSpeed) / rotationSpeedStep : 0;
     const auto runs = s.rotationRuns == defaultRotationRuns ? 0u : s.rotationRuns;
     data[at++] = s.powerOnProfile | (s.lastProgram.profile << 8) |
                  (s.filamentReminder ? 0u : skipFilamentReminder) |
                  (speed << rotationSpeedShift) | (runs << rotationRunsShift) |
                  (s.precisionHeat ? precisionHeatFlag : 0u) |
+                 (s.fastRotation ? fastRotationFlag : 0u) | (extra << extraSpeedShift) |
                  (s.customHumidityHoldMinutes / customTimeStepMinutes >= 128 ? customHoldHighBit : 0u);
     data[at] = s.lastProgram.temperature | ((s.lastProgram.minutes / customTimeStepMinutes) << 8) |
                (s.lastProgram.humidity << 16) | ((s.lastProgram.humidityHoldMinutes / customTimeStepMinutes) << 24);
@@ -120,10 +125,12 @@ Settings unpack(const Payload& data, FaultHistory& faults, bool powerOnSettings,
         s.powerOnProfile = profiles & 0xff;
         if (humidityHoldSettings) {
             s.precisionHeat = (profiles & precisionHeatFlag) != 0;
+            s.fastRotation = (profiles & fastRotationFlag) != 0;
             if (profiles & customHoldHighBit) s.customHumidityHoldMinutes += 128 * customTimeStepMinutes;
         }
         s.filamentReminder = !(profiles & skipFilamentReminder);
         s.rotationSpeed = maxRotationSpeed - ((profiles >> rotationSpeedShift) & 3u) * rotationSpeedStep;
+        if (s.fastRotation) s.rotationSpeed += ((profiles >> extraSpeedShift) & 7u) * rotationSpeedStep;
         const auto runs = (profiles >> rotationRunsShift) & 7u;
         if (runs) s.rotationRuns = runs;
         s.lastProgram = {program & 0xff, ((program >> 8) & 0xff) * customTimeStepMinutes,

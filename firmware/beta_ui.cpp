@@ -114,7 +114,7 @@ constexpr const char* rotationNames[]{"Off", "Interval", "Continuous"};
 constexpr const char* sleepNames[]{"Off", "1 min", "5 min", "15 min", "30 min"};
 
 void duration(char (&buffer)[24], unsigned seconds) {
-    const unsigned minutes = (seconds + 59) / 60;
+    const unsigned minutes = seconds / 60 + (seconds % 60 != 0);
     lv_snprintf(buffer, sizeof buffer, "%02u:%02u", minutes / 60, minutes % 60);
 }
 
@@ -225,6 +225,7 @@ struct ScreenBuilder {
 
     void home() {
         ui.homeHasCycle_ = cycle.cycleExists();
+        ui.homeNonStop_ = cycle.nonStop();
         ui.homeProfile_ = cycle.settings.profile;
         ui.homeFahrenheit_ = cycle.settings.fahrenheit;
         ui.homeTarget_ = cycle.settings.targetCelsius();
@@ -237,16 +238,18 @@ struct ScreenBuilder {
         ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
         ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
         const bool active = cycle.cycleExists();
-        const auto edit = active ? Action::none : Action::editCustom;
+        const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
-        if (cycle.settings.humidityTarget()) {
+        if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
             lv_snprintf(value, sizeof value, "Goal %u%% RH", cycle.settings.humidityTarget());
             text(climate, value, 251, 93, &lv_font_montserrat_14, muted);
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",
                          active ? Action::none : Action::editTemperature), value);
-        ui.time_ = homeTile(203, 145, Icon::clock, cycle.settings.humidityTarget() ? "Max time" : (active ? "Remaining time" : "Set time"), edit);
+        const char* timeLabel = cycle.nonStop() ? "Non-stop" : cycle.settings.humidityTarget() ? "Max time" :
+                                active ? "Remaining time" : "Set time";
+        ui.time_ = homeTile(203, 145, Icon::clock, timeLabel, edit);
         auto* filament = homeTile(10, 233, Icon::spool, "Filament", active ? Action::none : Action::presets);
         lv_obj_set_width(filament, 117);
         lv_label_set_long_mode(filament, LV_LABEL_LONG_DOT);
@@ -333,7 +336,8 @@ struct ScreenBuilder {
         targetTemperature(target, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         duration(time, cycle.settings.durationSeconds());
         row(74, "Temperature", ui.optionsEditable_ ? Action::editTemperature : Action::none, target);
-        row(148, "Time", ui.optionsEditable_ ? Action::editCustom : Action::none, time);
+        row(148, "Time", ui.optionsEditable_ && !cycle.nonStop() ? Action::editCustom : Action::none,
+            cycle.nonStop() ? "Non-stop" : time);
         row(222, "Spool rotation", ui.optionsEditable_ ? Action::rotate : Action::none,
             rotationNames[static_cast<unsigned>(cycle.settings.rotation)]);
         const bool manual = cycle.manualFanAvailable();
@@ -375,7 +379,7 @@ struct ScreenBuilder {
             ui.rotationValue_ = text(field, "", 0, 0, &lv_font_montserrat_16, accent);
             lv_obj_align(ui.rotationValue_, LV_ALIGN_TOP_RIGHT, -14, 6);
             if (mode == Rotation::continuous) {
-                slider(field, {25, 40, 402, 8}, 0, (maxRotationSpeed - minRotationSpeed) / rotationSpeedStep,
+                slider(field, {25, 40, 402, 8}, 0, (cycle.settings.rotationLimit() - minRotationSpeed) / rotationSpeedStep,
                        static_cast<int>((cycle.settings.rotationSpeed - minRotationSpeed) / rotationSpeedStep),
                        Action::rotationSpeed);
             } else {
@@ -428,6 +432,12 @@ struct ScreenBuilder {
             cycle.settings.highTemperature ? "100 °C" : "85 °C");
         toggle(222, "Precision thermostat", cycle.cycleExists() ? Action::none : Action::precisionHeat,
                cycle.settings.precisionHeat);
+        toggle(296, "Spool speed up to 200%", cycle.optionsEditable() ? Action::fastRotation : Action::none,
+               cycle.settings.fastRotation);
+        toggle(370, "Non-stop drying", cycle.phase() == Phase::idle ? Action::nonStop : Action::none,
+               cycle.nonStop());
+        text(root, "Set speed under Spool rotation > Continuous. Non-stop skips time and humidity limits for one run.",
+             12, 447, &lv_font_montserrat_14, muted, 346);
     }
 
     void filament() {
@@ -616,8 +626,9 @@ struct ScreenBuilder {
             button({14, 248, 219, 58}, "Component tests", static_cast<Action>(static_cast<unsigned>(Action::testBase) + SelfTest::count));
             if (cycle.cycleExists() || (context.history && context.history->size())) button({247, 248, 219, 58}, "Drying graph", Action::graph);
         } else {
-            ui.time_ = reading({247, 160, 219, 78}, "Time remaining");
+            ui.time_ = reading({247, 160, 219, 78}, cycle.nonStop() ? "Non-stop elapsed" : "Time remaining");
             if (cycle.cycleExists() || (context.history && context.history->size())) button({14, 248, 452, 46}, "Drying graph", Action::graph);
+            if (cycle.nonStop()) return;
             panel(root, {14, 306, 452, 7}, card, 3);
             ui.progress_ = panel(root, {14, 306, 0, 7}, accent, 3);
         }
@@ -770,10 +781,12 @@ struct ScreenBuilder {
 
     void startWarning() {
         panel(root, {52, 30, 376, 260}, rail, 12);
-        text(root, "Before you start", 74, 51, &lv_font_montserrat_24);
-        text(root, "Secure the end of the filament to prevent tangling during rotation.",
-             74, 104, &lv_font_montserrat_16, ink, 332);
-        text(root, "Close the lid before starting.", 74, 174, &lv_font_montserrat_14, amber, 332);
+        text(root, cycle.nonStop() ? "Start non-stop drying?" : "Before you start", 74, 51, &lv_font_montserrat_24);
+        text(root, cycle.nonStop() ? "No timer or humidity stop. Supervise the dryer and stop it manually. No restart after power loss." :
+             "Secure the end of the filament to prevent tangling during rotation.",
+             74, 92, &lv_font_montserrat_16, ink, 332);
+        text(root, cycle.nonStop() ? "Secure the filament and close the lid." : "Close the lid before starting.",
+             74, 188, &lv_font_montserrat_14, amber, 332);
         button({161, 227, 115, 45}, "Cancel", Action::back);
         button({289, 227, 116, 45}, "Start", Action::confirm, true);
     }
@@ -819,6 +832,7 @@ lv_coord_t* Ui::savedScroll() {
     switch (page_) {
     case Page::options: return &optionsScroll_;
     case Page::settings: return &settingsScroll_;
+    case Page::experimental: return &experimentalScroll_;
     case Page::presets: return &profileScroll_[namedProfiles_ ? 1 : 0];
     default: return nullptr;
     }
@@ -831,7 +845,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     if (keepShell && destination == selectedTab_) {
         if (page == Page::options && optionsEditable_ == cycle.optionsEditable() &&
             optionsRunning_ == cycle.running()) return;
-        if (page == Page::home && homeHasCycle_ == cycle.cycleExists() &&
+        if (page == Page::home && homeHasCycle_ == cycle.cycleExists() && homeNonStop_ == cycle.nonStop() &&
             homeProfile_ == cycle.settings.profile && homeFahrenheit_ == cycle.settings.fahrenheit &&
             homeTarget_ == cycle.settings.targetCelsius()) {
             updateHomeAction(cycle);
@@ -903,7 +917,8 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         b.modal("Factory reset", "Restore default options and clear the saved cycle?", "Reset", "Cancel");
         break;
     case Page::stop:
-        b.modal("Stop cycle?", "The remaining time will be cleared.", "Stop", "Cancel");
+        b.modal("Stop cycle?", cycle.nonStop() ? "Non-stop drying will turn off." : "The remaining time will be cleared.",
+                "Stop", "Cancel");
         break;
     case Page::finished: {
         const auto completion = cycle.completion();
@@ -1191,8 +1206,9 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
     }
     const auto seconds = cycle.seconds();
     if (time_) {
-        duration(buffer, seconds);
-        replace(time_, buffer);
+        // Show completed minutes for elapsed time, round remaining time up.
+        duration(buffer, cycle.nonStop() ? cycle.elapsedSeconds() / 60 * 60 : seconds);
+        replace(time_, cycle.nonStop() && !cycle.cycleExists() ? "Until stopped" : buffer);
     }
     if (progress_) {
         const auto durationSeconds = cycle.totalSeconds();

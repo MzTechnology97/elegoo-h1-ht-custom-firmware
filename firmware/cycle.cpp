@@ -74,7 +74,7 @@ bool Settings::customValid() const {
 bool Settings::valid() const {
     if (!hasProfile(profile) || !customValid() ||
         volume > 100 || displayTimeout >= sleepMinutes.size() || (soundMask & ~allSounds)) return false;
-    if (rotationSpeed < minRotationSpeed || rotationSpeed > maxRotationSpeed ||
+    if (rotationSpeed < minRotationSpeed || rotationSpeed > rotationLimit() ||
         (rotationSpeed - minRotationSpeed) % rotationSpeedStep ||
         !rotationRuns || rotationRuns > maxRotationRuns) return false;
     if (powerOnProfile != powerOnOff && powerOnProfile != powerOnLast &&
@@ -97,33 +97,35 @@ void Settings::setHighTemperature(bool enabled) {
 Cycle::Cycle(SavedCycle saved) : settings(saved.settings), powerOnBlocked_(saved.powerOnBlocked) {
     if (saved.seconds != 0) {
         phase_ = Phase::recovery;
-        remainingMs_ = saved.seconds * 1000;
         effectiveMs_ = saved.effectiveSeconds * 1000;
         totalSeconds_ = saved.totalSeconds ? saved.totalSeconds : settings.durationSeconds();
+        elapsedMs_ = (totalSeconds_ - saved.seconds) * 1000;
     }
 }
 
 unsigned Cycle::seconds() const {
+    if (nonStop_ || phase_ == Phase::finished) return 0;
     if (phase_ == Phase::idle) return settings.durationSeconds();
-    return (remainingMs_ + 999) / 1000;
+    const auto elapsed = elapsedSeconds();
+    return elapsed < totalSeconds_ ? totalSeconds_ - elapsed : 0;
 }
 
 SavedCycle Cycle::snapshot() const {
-    const bool recoverable = cycleExists() && remainingMs_ && notice_ != Notice::thermostat;
-    return {settings, recoverable ? seconds() : 0u, recoverable ? totalSeconds_ : 0u,
-            recoverable ? effectiveSeconds() : 0u,
-            powerOnBlocked_ || (phase_ == Phase::paused && !waitingForLid())};
+    // Non-stop runs require a fresh manual start after power loss, even with auto-start enabled.
+    const unsigned remaining = cycleExists() && notice_ != Notice::thermostat ? seconds() : 0;
+    const bool blockRestart = powerOnBlocked_ || (nonStop_ && cycleExists()) ||
+                              (phase_ == Phase::paused && !waitingForLid());
+    return {settings, remaining, remaining ? totalSeconds_ : 0u, remaining ? effectiveSeconds() : 0u, blockRestart};
 }
 
 void Cycle::adjustPausedProgram(const DryingProgram& previous) {
     if (phase_ != Phase::paused) return;
     if (settings.targetCelsius() != previous.temperature) effectiveMs_ = 0;
+    if (nonStop_) return;
 
     const unsigned duration = settings.durationSeconds();
     if (duration == previous.minutes * 60 && (!settings.humidityTarget() || totalSeconds_ == duration)) return;
     totalSeconds_ = duration;
-    const unsigned totalMs = duration * 1000;
-    remainingMs_ = totalMs > elapsedAtPauseMs_ ? totalMs - elapsedAtPauseMs_ : 0;
 }
 
 void Cycle::selectProfile(unsigned profile) {
@@ -164,7 +166,7 @@ void Cycle::selectCustom(unsigned temperature, unsigned minutes, unsigned humidi
 }
 
 bool Cycle::canStartOnPowerOn() const {
-    if (powerOnBlocked_ || (phase_ != Phase::idle && phase_ != Phase::recovery)) return false;
+    if (nonStop_ || powerOnBlocked_ || (phase_ != Phase::idle && phase_ != Phase::recovery)) return false;
     const auto preset = settings.powerOnProfile;
     if (preset == powerOnLast) return phase_ == Phase::recovery || settings.lastProgram.profile != powerOnOff;
     return preset != customProfile && settings.hasProfile(preset);
@@ -198,7 +200,7 @@ StartResult Cycle::start(std::uint32_t now, const Inputs& inputs, StartTrigger t
     if (trigger == StartTrigger::powerOn && !canStartOnPowerOn()) return StartResult::unavailable;
     if (trigger == StartTrigger::lidClosed && !waitingForLid()) return StartResult::unavailable;
     if (notice_ == Notice::thermostat) return StartResult::unavailable;
-    if (phase_ == Phase::paused && !remainingMs_) {
+    if (phase_ == Phase::paused && !nonStop_ && !seconds()) {
         finish(settings.humidityTarget() ? Completion::humidityTimeLimit : Completion::time);
         return StartResult::finished;
     }
@@ -210,11 +212,10 @@ StartResult Cycle::start(std::uint32_t now, const Inputs& inputs, StartTrigger t
     if (trigger == StartTrigger::powerOn) selectPowerOnProgram();
     const bool freshStart = phase_ == Phase::idle;
     if (freshStart) {
-        totalSeconds_ = settings.durationSeconds();
-        remainingMs_ = totalSeconds_ * 1000;
-        effectiveMs_ = 0;
+        totalSeconds_ = nonStop_ ? 0 : settings.durationSeconds();
+        elapsedMs_ = effectiveMs_ = 0;
     }
-    settings.lastProgram = settings.program();
+    if (!nonStop_) settings.lastProgram = settings.program();
     powerOnBlocked_ = false;
     const int target = static_cast<int>(settings.targetCelsius()) * 10;
     const bool warm = inputs.filteredChamberTenths >= target || inputs.thermistorTenths >= target;
@@ -232,17 +233,14 @@ StartResult Cycle::start(std::uint32_t now, const Inputs& inputs, StartTrigger t
 
 void Cycle::advance(std::uint32_t now) {
     if (!running()) return;
-    const auto elapsed = now - lastTick_;
+    elapsedMs_ += now - lastTick_;
     lastTick_ = now;
-    if (elapsed >= remainingMs_) {
+    if (!nonStop_ && elapsedMs_ >= totalSeconds_ * 1000) {
         finish(settings.humidityTarget() ? Completion::humidityTimeLimit : Completion::time);
-    } else {
-        remainingMs_ -= elapsed;
     }
 }
 
 void Cycle::finish(Completion completion) {
-    remainingMs_ = 0;
     completion_ = completion;
     phase_ = Phase::finished;
     vents_ = VentTarget::closed;
@@ -254,7 +252,6 @@ void Cycle::thermostatFault(std::uint32_t now) {
 }
 
 void Cycle::suspend(std::uint32_t now, Notice reason) {
-    if (running()) elapsedAtPauseMs_ = totalSeconds_ * 1000 - remainingMs_;
     phase_ = Phase::paused;
     notice_ = reason;
     if (reason != Notice::none && reason != Notice::lid) powerOnBlocked_ = true;
@@ -269,7 +266,8 @@ void Cycle::pause(std::uint32_t now) {
 }
 
 void Cycle::stop() {
-    remainingMs_ = effectiveMs_ = 0;
+    elapsedMs_ = effectiveMs_ = 0;
+    nonStop_ = false;
     phase_ = Phase::idle;
     notice_ = Notice::none;
     vents_ = VentTarget::closed;
@@ -349,13 +347,17 @@ void Cycle::update(std::uint32_t now, const Inputs& inputs) {
     }
     if (reason != Notice::none) {
         // Surface a fault even on the last tick. A confirmed resume can finish the remainder.
-        remainingMs_ = elapsed < remainingMs_ ? remainingMs_ - elapsed : 1;
+        elapsedMs_ += elapsed;
+        if (!nonStop_ && elapsedMs_ >= totalSeconds_ * 1000) elapsedMs_ = totalSeconds_ * 1000 - 1;
         suspend(now, reason);
         return;
     }
 
     advance(now);
     if (!running()) return;
+    // Rebase before the millisecond clock wraps on long runs.
+    const auto rotationElapsed = now - rotationAt_;
+    if (rotationElapsed >= rotationWindowMs) rotationAt_ = now - rotationElapsed % rotationWindowMs;
     trackExposure(elapsed, inputs, target);
 
     if (phase_ == Phase::warmStart && !chamberAtTarget && inputs.thermistorTenths < target) {
@@ -382,6 +384,7 @@ void Cycle::trackExposure(unsigned elapsed, const Inputs& inputs, int target) {
         stableChamberMs_ = 0;
     }
     previousChamberOk_ = warm;
+    if (nonStop_) return;
     const unsigned holdMinutes = settings.humidityHoldMinutes();
     const auto humidityCeiling = static_cast<int>(settings.humidityTarget()) * 10 + humidityToleranceTenths;
     const bool dry = holdMinutes && phase_ == Phase::drying && !inputs.lidOpen &&
