@@ -2,7 +2,7 @@
 
 An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get more control over your drying cycles, create custom filament profiles, and monitor temperature and humidity directly from the built-in touchscreen.
 
-**Current release: [Beta 0.20](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.20)** · December 10, 2026 · [MIT License](LICENSE)
+**Current release: [Beta 0.21](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.21)** · December 15, 2026 · [MIT License](LICENSE)
 
 **[Download](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.20) · [Installation](#installation) · [Features](#features) · [Screenshots](#screenshots) · [Build from source](#build-from-source) · [Community](#community)**
 
