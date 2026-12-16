@@ -14,11 +14,13 @@ Unplug the dryer before opening it. Follow the upstream [UART wiring notes](../d
 
 9600 baud, 8N1. Power the ESP from a suitably rated separate isolated supply.
 
+For the D1 Mini, GPIO5 is marked D1 (RX) and GPIO4 is marked D2 (TX). The ESP8266 uses a software UART on these pins; verify reception and CRC/ack reliability under Wi-Fi load during physical testing. Both board configurations use 3.3 V TTL levels. Do not connect USB while directly connected to or powered by the dryer unless electrical isolation and backfeed protection have been verified.
+
 ## Setup
 
 1. Confirm the board revision and follow upstream installation instructions (stock v1.2.5 before first custom firmware). Build this branch using `make package` from firmware/ (output: build/ELEGOO_H1_HT_Beta_0.21_Remote-R1.zip). Do not install an upstream release if remote commands are required.
 2. On dryer enable Settings > Experimental > UART and restart. This repurposes SWD pins.
-3. Copy `elegoo-h1-ht.yaml` and `h1ht_protocol.h` into the ESPHome configuration directory. Check board type and pins. Set `wifi_ssid`, `wifi_password`, `dryer_api_key` (unique 32-byte base64 key, e.g. openssl rand -base64 32) and `dryer_ota_password` in your private secrets.yaml. Never commit secrets.
+3. Copy either `elegoo-h1-ht.yaml` (ESP32-C3) or `elegoo-h1-ht-d1-mini.yaml` (Wemos D1 Mini / ESP8266), together with `h1ht_protocol.h`, into the ESPHome configuration directory. Choose only one configuration per dryer; both use the same default device name. Check board type and pins. Set `wifi_ssid`, `wifi_password`, `dryer_api_key` (unique 32-byte base64 key, e.g. openssl rand -base64 32) and `dryer_ota_password` in your private secrets.yaml. Never commit secrets.
 4. Validate and install ESPHome via USB. Add the discovered ESPHome device in Home Assistant.
 5. Check live telemetry first. Keep lid detection and standard temperature limits enabled. For remote START/RESUME the dryer must be on Home, have valid sensors, a closed lid, no fault, no self-test, and no experimental high-temperature, precision heat, high speed or non-stop mode. The local filament reminder must be disabled explicitly after verifying the spool is secured. A remote start cannot bypass it. START works only from idle; RESUME only from a normal manual pause. A recovery or fault requires local interaction.
 
