@@ -278,6 +278,13 @@ public:
         }
 
         dispatch(action, now, inputs);
+        if (cycle_.settings.uartEnabled) {
+            remote::Command command{};
+            if (uart::takeCommand(command)) {
+                const auto result = action == Action::none ? remoteCommand(command, now, inputs) : remote::Result::busy;
+                uart::acknowledge(command, result);
+            }
+        }
         if (page_ == Page::powerOnWait) {
             const auto elapsed = now - powerOnAt_;
             constexpr auto delayMs = powerOnCountdownSeconds * 1000;
@@ -322,7 +329,11 @@ public:
             const auto& reading = sensors_.values();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,
                                reading.chamberValid, reading.thermistorValid, inputs.lidOpen, hardware::telemetry(),
-                               cycle_.settings.targetCelsius(), cycle_.effectiveSeconds(), cycle_.phase()});
+                               cycle_.settings.targetCelsius(), cycle_.effectiveSeconds(), cycle_.phase(),
+                               cycle_.seconds(), cycle_.settings.durationSeconds(), cycle_.settings.humidityTarget(),
+                               cycle_.settings.humidityHoldMinutes(), cycle_.settings.profile,
+                               static_cast<unsigned>(cycle_.settings.rotation), static_cast<unsigned>(cycle_.notice()),
+                               remoteStartAllowed(inputs)});
             if (uart::takeMessagesChanged() && page_ == Page::uartMessages) showUartMessages();
         }
         if (page_ == Page::selfTest) ui_.updateTest(test_);
@@ -458,6 +469,84 @@ private:
         hardware::emergencyOff();
         silence();
         board::restart();
+    }
+
+    bool remoteStartAllowed(const Inputs& inputs) const {
+        return page_ == Page::home && !test_.active() && watchdogReady_ && !retrySave_ &&
+               cycle_.notice() == Notice::none && cycle_.settings.lidDetection &&
+               !cycle_.settings.filamentReminder && !cycle_.nonStop() &&
+               cycle_.settings.targetCelsius() <= regularTemperatureLimit &&
+               cycle_.settings.rotationSpeed <= maxRotationSpeed &&
+               !cycle_.settings.highTemperature && !cycle_.settings.precisionHeat &&
+               !inputs.lidOpen && inputs.chamberValid && inputs.thermistorValid &&
+               inputs.humidityTenths >= 0 && !inputs.overTemperature && !inputs.ventFaults &&
+               (cycle_.phase() == Phase::idle || cycle_.phase() == Phase::paused);
+    }
+
+    remote::Result remoteCommand(const remote::Command& command, std::uint32_t now, const Inputs& inputs) {
+        using remote::Result;
+        using remote::Verb;
+        if (test_.active() || page_ == Page::boot || page_ == Page::powerOnWait) return Result::busy;
+        // Never acknowledge or clear a thermal/sensor fault over the network.
+        if (cycle_.notice() != Notice::none) return Result::unsafe;
+        if (command.verb == Verb::stop) {
+            stop(now);
+            return Result::ok;
+        }
+        if (command.verb == Verb::pause) {
+            if (!cycle_.running()) return Result::busy;
+            dispatch(Action::pause, now, inputs);
+            return Result::ok;
+        }
+        if (page_ != Page::home || retrySave_) return Result::busy;
+        if (command.verb == Verb::start || command.verb == Verb::resume) {
+            const auto expected = command.verb == Verb::start ? Phase::idle : Phase::paused;
+            if (cycle_.phase() != expected) return Result::busy;
+            if (cycle_.settings.filamentReminder) return Result::local_confirmation;
+            if (!remoteStartAllowed(inputs)) return Result::unsafe;
+            start(now, inputs);
+            return cycle_.running() ? Result::ok : Result::failed;
+        }
+        if (!cycle_.optionsEditable() || cycle_.nonStop()) return Result::busy;
+        auto program = cycle_.settings.program();
+        const auto arg = command.arg;
+        switch (command.verb) {
+        case Verb::temperature: program.temperature = arg; break;
+        case Verb::duration: program.minutes = arg; break;
+        case Verb::humidity:
+            program.humidity = arg;
+            if (!arg) program.humidityHoldMinutes = 0;
+            break;
+        case Verb::hold: program.humidityHoldMinutes = arg; break;
+        case Verb::profile:
+            if (arg == customProfile || !cycle_.settings.hasProfile(arg)) return Result::range;
+            if ((arg < presetCount && static_cast<unsigned>(presets[arg].celsius) > regularTemperatureLimit) ||
+                (arg >= firstSavedProfile && cycle_.settings.filaments[arg-firstSavedProfile].temperature > regularTemperatureLimit))
+                return Result::range;
+            cycle_.selectProfile(arg);
+            checkpoint_ = true;
+            go(Page::home);
+            return cycle_.settings.profile == arg ? Result::ok : Result::failed;
+        case Verb::rotation:
+            if (arg > static_cast<unsigned>(Rotation::continuous)) return Result::range;
+            cycle_.settings.rotation = static_cast<Rotation>(arg);
+            checkpoint_ = true;
+            go(Page::home);
+            return Result::ok;
+        default: return Result::failed;
+        }
+        if (program.temperature < customTemperatureMin || program.temperature > regularTemperatureLimit ||
+            (program.temperature-customTemperatureMin)%customTemperatureStep ||
+            program.minutes < customTimeStepMinutes || program.minutes > customTimeMaxMinutes ||
+            program.minutes%customTimeStepMinutes || program.humidity >= 100 ||
+            program.humidityHoldMinutes%customTimeStepMinutes ||
+            (program.humidityHoldMinutes && (!program.humidity || program.humidityHoldMinutes >= program.minutes)))
+            return Result::range;
+        cycle_.selectCustom(program.temperature, program.minutes, program.humidity, program.humidityHoldMinutes);
+        if (!cycle_.settings.program().matches(program)) return Result::failed;
+        checkpoint_ = true;
+        go(Page::home);
+        return Result::ok;
     }
 
     void start(std::uint32_t now, const Inputs& inputs, StartTrigger trigger = StartTrigger::manual) {

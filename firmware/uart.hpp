@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cold_outputs.hpp"
+#include "remote_command.hpp"
 
 namespace h1::cold::uart {
 
@@ -18,11 +19,15 @@ struct Sample {
     unsigned targetC;
     unsigned effectiveSeconds;
     Phase phase;
+    unsigned remainingSeconds, durationSeconds, humidityTarget, humidityHoldMinutes, profile, rotation, notice;
+    bool remoteStartAllowed;
 };
 
 void preparePins();
 void initialize();
 void update(std::uint32_t now, const Sample& sample);
+bool takeCommand(remote::Command& command);
+void acknowledge(const remote::Command& command, remote::Result result);
 unsigned messageCount();
 const char* message(unsigned index);
 bool takeMessagesChanged();

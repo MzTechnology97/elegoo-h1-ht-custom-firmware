@@ -40,7 +40,10 @@ std::uint8_t rxBytes[rxCapacity];
 volatile unsigned rxHead;
 volatile unsigned rxTail;
 volatile bool rxOverflow;
-char txLine[400];
+char txLine[640];
+remote::Command pendingCommand{};
+std::uint32_t ackId;
+remote::Result ackResult = remote::Result::none;
 volatile unsigned txLength;
 volatile bool txInterrupted;
 
@@ -184,10 +187,16 @@ void consumeInput(std::uint32_t now) {
         if (value == '\n' || value == '\r') {
             if (!discardMessage && pendingLength) {
                 pendingMessage[pendingLength] = '\0';
-                std::memcpy(messages[nextMessage], pendingMessage, pendingLength + 1);
-                nextMessage = (nextMessage + 1) % historyCapacity;
-                if (storedMessages < historyCapacity) ++storedMessages;
-                messagesChanged = true;
+                if (pendingMessage[0] == '@') {
+                    remote::Command command{};
+                    if (remote::parse(pendingMessage, command) && !pendingCommand.id && command.id != ackId)
+                        pendingCommand = command;
+                } else {
+                    std::memcpy(messages[nextMessage], pendingMessage, pendingLength + 1);
+                    nextMessage = (nextMessage + 1) % historyCapacity;
+                    if (storedMessages < historyCapacity) ++storedMessages;
+                    messagesChanged = true;
+                }
             }
             pendingLength = 0;
             discardMessage = false;
@@ -195,7 +204,10 @@ void consumeInput(std::uint32_t now) {
             discardMessage = true;
         } else if (!discardMessage && pendingLength < messageCapacity) {
             if (value >= ' ' && value <= '~') pendingMessage[pendingLength++] = static_cast<char>(value);
-            else if (value == '\t') pendingMessage[pendingLength++] = ' ';
+            else if (value == '\t' && pendingMessage[0] != '@') pendingMessage[pendingLength++] = ' ';
+            else discardMessage = true;
+        } else {
+            discardMessage = true;
         }
     }
 }
@@ -303,19 +315,35 @@ void update(std::uint32_t now, const Sample& sample) {
     const int length = lv_snprintf(txLine, sizeof txLine,
         "%schamber_C:%s,heater_C:%s,rh_pct:%s,lid_open:%u,fan_rpm_est:%lu,fan_fg_Hz:%s,fan_pwm_pct:%u,heat_on:%u,"
         "exhaust_closed:%u,exhaust_drive:%d,exhaust_fault:%u,inlet_closed:%u,inlet_drive:%d,inlet_fault:%u,"
-        "chamber_valid:%u,heater_valid:%u,rh_valid:%u,ms:%lu,target_C:%u,phase:%u,at_temp_s:%u,heat_ticks:%lu\r\n",
+        "chamber_valid:%u,heater_valid:%u,rh_valid:%u,ms:%lu,target_C:%u,phase:%u,at_temp_s:%u,heat_ticks:%lu,"
+        "remaining_s:%u,duration_s:%u,rh_target:%u,hold_min:%u,profile:%u,rotation:%u,notice:%u,remote_start:%u,ack_id:%lu,ack_code:%u",
         txInterrupted ? "\r\n" : "", chamber, heater, humidity, static_cast<unsigned>(sample.lidOpen),
         static_cast<unsigned long>(rpm), fanHz, outputs.fanDuty, static_cast<unsigned>(outputs.heaterOn),
         static_cast<unsigned>(outputs.vents.exhaustClosed), driveValue(outputs.exhaustDrive), outputs.vents.faultMask & 1u,
         static_cast<unsigned>(outputs.vents.inletClosed), driveValue(outputs.inletDrive), (outputs.vents.faultMask >> 1) & 1u,
         static_cast<unsigned>(sample.chamberValid), static_cast<unsigned>(sample.heaterValid), static_cast<unsigned>(humidityValid),
         static_cast<unsigned long>(now), sample.targetC, static_cast<unsigned>(sample.phase), sample.effectiveSeconds,
-        static_cast<unsigned long>(outputs.heaterOnTicks));
-    if (length > 0 && static_cast<unsigned>(length) < sizeof txLine) {
-        startTransmit(static_cast<unsigned>(length));
+        static_cast<unsigned long>(outputs.heaterOnTicks), sample.remainingSeconds, sample.durationSeconds,
+        sample.humidityTarget, sample.humidityHoldMinutes, sample.profile, sample.rotation, sample.notice,
+        static_cast<unsigned>(sample.remoteStartAllowed), static_cast<unsigned long>(ackId), static_cast<unsigned>(ackResult));
+    if (length > 0 && static_cast<unsigned>(length) + 7 < sizeof txLine) {
+        const auto checksum = remote::crc(txLine + (txLine[0] == '\r' ? 2 : 0), txLine + length);
+        const auto tail = lv_snprintf(txLine + length, sizeof txLine - static_cast<unsigned>(length),
+                                      "*%04X\r\n", static_cast<unsigned>(checksum));
+        if (tail == 7) startTransmit(static_cast<unsigned>(length + tail));
     }
 }
 
+bool takeCommand(remote::Command& command) {
+    if (!pendingCommand.id) return false;
+    command = pendingCommand;
+    pendingCommand = {};
+    return true;
+}
+void acknowledge(const remote::Command& command, remote::Result result) {
+    ackId = command.id;
+    ackResult = result;
+}
 unsigned messageCount() { return storedMessages; }
 
 const char* message(unsigned index) {

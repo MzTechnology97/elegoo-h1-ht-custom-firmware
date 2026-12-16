@@ -7,7 +7,7 @@ ifneq ($(TOUCH_I2C_ADDRESS),)
 override BUILD := $(BUILD)/touch-$(TOUCH_I2C_ADDRESS)
 endif
 TARGET := $(BUILD)/h1ht-beta-0.21
-PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_0.21.zip
+PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_0.21_Remote-R1.zip
 LVGL_DIR ?= ../lvgl
 NEWLIB_SYSROOT ?=
 REFERENCE := drivers
@@ -79,8 +79,13 @@ $(BUILD)/cycle_test: $(HOST_CYCLE_SOURCES) $(HOST_CYCLE_HEADERS)
 	$(HOST_CXX) -std=c++17 -Wall -Wextra -Wconversion -Werror -fsanitize=address,undefined -fno-pie -no-pie \
 		-I$(REFERENCE) $(HOST_CYCLE_SOURCES) -o $@
 
-test: $(BUILD)/cycle_test
-	"$<"
+$(BUILD)/remote_command_test: remote_command_test.cpp remote_command.hpp
+	@mkdir -p $(@D)
+	$(HOST_CXX) -std=c++17 -Wall -Wextra -Wconversion -Werror $< -o $@
+
+test: $(BUILD)/cycle_test $(BUILD)/remote_command_test
+	"$(BUILD)/cycle_test"
+	"$(BUILD)/remote_command_test"
 
 $(BUILD)/ui_test: ui_test.cpp ui.cpp cycle.cpp service.cpp storage.cpp $(HOST_LVGL) ui.hpp cycle.hpp
 	$(HOST_CXX) -std=c++17 $(COMMON) $(LV_CONF) -I$(REFERENCE) \
