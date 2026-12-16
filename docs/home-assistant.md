@@ -53,6 +53,12 @@ Use a dashboard with live sensors, program controls, status/permissions, command
 
 Permission becomes persistent; a fault still blocks unsafe commands. Spool rotation defaults Off after migration, factory defaults, STOP and completion. Planned/current local switch Spool rotation enabled restores the remembered interval/continuous mode. Rotation mode stays separate from material selection. Per-material rotation preferences are not implemented yet. Recovery after genuine loss of power uses the saved timed cycle and remaining time, not the previous full program; manual pauses, fault, watchdog/software reset and non-stop mode are excluded. Keep idle startup Off for recovery-only operation. No network reconnect starts a cycle. Physical testing and full emulator regression remain pending.
 
+### Display economy (R3 local WIP)
+
+A persistent Display economy switch controls the backlight policy, not heater power. The same setting is accessible locally under Settings > Screen timeout. When enabled the screen stays dark during normal remote operation, temporarily wakes on touch for 30 seconds of inactivity, and wakes for the original safety/diagnostic conditions. Disable the switch to restore the normal configured timeout. The Display backlight active binary sensor reports actual commanded backlight state; Display economy available reports capability detection (both fields must be present in valid CRC telemetry). Old firmware rejects the new command at gateway level. No command is automatically sent on ESP reboot/reconnection.
+
+The GD32 already controls PD13 backlight on/off. LCD controller logic and touch remain powered; no full panel power gating or brightness PWM is implemented. No measured current saving is claimed because the LED supply path is not yet verified.
+
 ## Planned native Climate entity
 
 The climate component will mirror chamber temperature, GD32 target and actual heating activity; setpoint changes must call validated program commands without starting heat. Explicit start/stop and actual state remain authoritative. Do not use a generic ESPHome thermostat to directly control the PTC. Define state mapping, availability, fault handling and synchronization tests before implementation.

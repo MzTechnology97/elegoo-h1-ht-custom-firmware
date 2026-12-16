@@ -56,6 +56,15 @@ Numbers are proposed milestones, not release dates. Dependencies and hardware te
 - [ ] Per-material rotation preferences (optional, separate from explicit enable); current implementation stores global mode/speed/runs, not individual profile rotation.
 - [ ] Ensure a completed/stopped cycle does not resume as an interrupted cycle. Preserve the upstream separate idle-start setting; leave it Off for recovery-only behavior.
 
+### Display economy (R3 local WIP)
+
+- [x] Local implementation: journal-persisted backlight economy mode, off by default; Settings > Screen timeout and HA switch Display economy.
+- [x] Local implementation: DISPLAY 0/1 and CRC telemetry disp_econ/backlight, capability detection, actual state readback; applies to D1 Mini and ESP32-C3.
+- [x] Local implementation: touch wakes screen for 30 seconds; first touch is consumed; boot, countdown, lid/fault, storage errors and diagnostics retain existing keep-awake priority.
+- [x] ARM build, host tests (persistence, touch/alert override, parser) and both YAML configs validated. Full R3 regression remains unresolved.
+- [ ] Verify on actual board that backlight is on the 3.3 V rail and measure regulator current/temperature and transient voltage under Wi-Fi load. Do not assume disabling backlight provides sufficient current headroom.
+- [ ] Optional later optimization: validate controller-specific LCD sleep/wake and redraw, avoid unnecessary rendering while asleep without delaying safety loop. Current implementation disables LED backlight only; LCD logic/touch remain powered.
+
 ## R4 — richer Home Assistant and diagnostics (planned)
 
 - [ ] Native Climate entity representing dryer setpoint, actual temperature and activity; no independent heating loop, no implicit start from setpoint change, explicit guarded start/stop.
