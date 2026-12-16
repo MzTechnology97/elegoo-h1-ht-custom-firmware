@@ -7,7 +7,7 @@ ifneq ($(TOUCH_I2C_ADDRESS),)
 override BUILD := $(BUILD)/touch-$(TOUCH_I2C_ADDRESS)
 endif
 TARGET := $(BUILD)/h1ht-beta-0.21
-PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_0.21_Remote-R1.zip
+PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_0.21_Remote-R2.zip
 LVGL_DIR ?= ../lvgl
 NEWLIB_SYSROOT ?=
 REFERENCE := drivers

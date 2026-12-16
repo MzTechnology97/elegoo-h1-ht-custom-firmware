@@ -20,7 +20,8 @@ struct Sample {
     unsigned effectiveSeconds;
     Phase phase;
     unsigned remainingSeconds, durationSeconds, humidityTarget, humidityHoldMinutes, profile, rotation, notice;
-    bool remoteStartAllowed;
+    bool remoteStartAllowed, remoteArmed;
+    unsigned manualFan, rotationSpeed, rotationRuns;
 };
 
 void preparePins();

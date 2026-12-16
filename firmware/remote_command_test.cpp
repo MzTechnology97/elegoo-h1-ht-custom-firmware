@@ -19,5 +19,13 @@ int main() {
     auto damaged=frame("1,TEMP,65"); damaged[damaged.find("65")]='8';
     assert(!parse(damaged.c_str(),c));
     assert(!parse("@1,START,0*0000",c));
-    std::puts("Remote protocol CRC and strict command parsing passed.");
+    Program p{};
+    assert(unpackProgram(4u | (16u<<4) | (20u<<12) | (2u<<19), p));
+    assert(p.temperature==65 && p.minutes==480 && p.humidity==20 && p.hold==60);
+    assert(!unpackProgram(1u<<27, p));
+    assert(!unpackProgram(9u | (16u<<4), p));
+    assert(!unpackProgram(4u | (1u<<4) | (20u<<12) | (1u<<19), p));
+    assert(parse(frame("4,ROT_SPEED,75").c_str(),c) && c.verb==Verb::rotation_speed);
+    assert(parse(frame("5,PROGRAM,123").c_str(),c) && c.verb==Verb::program);
+    std::puts("Remote protocol CRC, strict command parsing and atomic program passed.");
 }

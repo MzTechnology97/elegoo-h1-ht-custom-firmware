@@ -25,7 +25,7 @@ enum class Action : unsigned {
     powerOnSettings, powerOnOff, powerOnLast, choosePowerOnProfile, filamentReminder,
     rotationOff, rotationInterval, rotationContinuous, rotationSpeed, rotationRuns, fanControl, precisionHeat,
     chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h,
-    fastRotation, nonStop
+    fastRotation, nonStop, remoteArm
 };
 
 struct Readings {
@@ -49,6 +49,7 @@ struct UiContext {
     bool namedProfiles = false;
     bool choosingPowerOn = false;
     bool deletingPowerOnProfile = false;
+    bool remoteArmed = false;
 };
 
 class Ui {

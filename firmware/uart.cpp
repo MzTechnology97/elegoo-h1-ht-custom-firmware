@@ -43,6 +43,8 @@ volatile bool rxOverflow;
 char txLine[640];
 remote::Command pendingCommand{};
 std::uint32_t ackId;
+unsigned invalidCommands, droppedCommands, overflowCount;
+volatile unsigned txAbortCount;
 remote::Result ackResult = remote::Result::none;
 volatile unsigned txLength;
 volatile bool txInterrupted;
@@ -128,6 +130,7 @@ void sampleTransmit() {
     if (compareWasLate(scheduled)) {
         pinWrite(gpioA, txPin, true);
         txInterrupted = true;
+        ++txAbortCount;
         stopTransmit();
         return;
     }
@@ -172,6 +175,7 @@ void consumeInput(std::uint32_t now) {
     }
     if (rxOverflow) {
         rxOverflow = false;
+        ++overflowCount;
         rxTail = rxHead;
         pendingLength = 0;
         discardMessage = true;
@@ -189,8 +193,13 @@ void consumeInput(std::uint32_t now) {
                 pendingMessage[pendingLength] = '\0';
                 if (pendingMessage[0] == '@') {
                     remote::Command command{};
-                    if (remote::parse(pendingMessage, command) && !pendingCommand.id && command.id != ackId)
+                    if (!remote::parse(pendingMessage, command)) ++invalidCommands;
+                    else if (command.id == ackId || command.id == pendingCommand.id) ++droppedCommands;
+                    else if (!pendingCommand.id || (command.verb == remote::Verb::stop &&
+                             pendingCommand.verb != remote::Verb::stop)) {
+                        if (pendingCommand.id) ++droppedCommands;
                         pendingCommand = command;
+                    } else ++droppedCommands;
                 } else {
                     std::memcpy(messages[nextMessage], pendingMessage, pendingLength + 1);
                     nextMessage = (nextMessage + 1) % historyCapacity;
@@ -316,7 +325,8 @@ void update(std::uint32_t now, const Sample& sample) {
         "%schamber_C:%s,heater_C:%s,rh_pct:%s,lid_open:%u,fan_rpm_est:%lu,fan_fg_Hz:%s,fan_pwm_pct:%u,heat_on:%u,"
         "exhaust_closed:%u,exhaust_drive:%d,exhaust_fault:%u,inlet_closed:%u,inlet_drive:%d,inlet_fault:%u,"
         "chamber_valid:%u,heater_valid:%u,rh_valid:%u,ms:%lu,target_C:%u,phase:%u,at_temp_s:%u,heat_ticks:%lu,"
-        "remaining_s:%u,duration_s:%u,rh_target:%u,hold_min:%u,profile:%u,rotation:%u,notice:%u,remote_start:%u,ack_id:%lu,ack_code:%u",
+        "remaining_s:%u,duration_s:%u,rh_target:%u,hold_min:%u,profile:%u,rotation:%u,notice:%u,remote_start:%u,ack_id:%lu,ack_code:%u,"
+        "proto:2,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u",
         txInterrupted ? "\r\n" : "", chamber, heater, humidity, static_cast<unsigned>(sample.lidOpen),
         static_cast<unsigned long>(rpm), fanHz, outputs.fanDuty, static_cast<unsigned>(outputs.heaterOn),
         static_cast<unsigned>(outputs.vents.exhaustClosed), driveValue(outputs.exhaustDrive), outputs.vents.faultMask & 1u,
@@ -325,7 +335,9 @@ void update(std::uint32_t now, const Sample& sample) {
         static_cast<unsigned long>(now), sample.targetC, static_cast<unsigned>(sample.phase), sample.effectiveSeconds,
         static_cast<unsigned long>(outputs.heaterOnTicks), sample.remainingSeconds, sample.durationSeconds,
         sample.humidityTarget, sample.humidityHoldMinutes, sample.profile, sample.rotation, sample.notice,
-        static_cast<unsigned>(sample.remoteStartAllowed), static_cast<unsigned long>(ackId), static_cast<unsigned>(ackResult));
+        static_cast<unsigned>(sample.remoteStartAllowed), static_cast<unsigned long>(ackId), static_cast<unsigned>(ackResult),
+        static_cast<unsigned>(sample.remoteArmed), sample.manualFan, sample.rotationSpeed, sample.rotationRuns,
+        invalidCommands, droppedCommands, overflowCount, txAbortCount);
     if (length > 0 && static_cast<unsigned>(length) + 7 < sizeof txLine) {
         const auto checksum = remote::crc(txLine + (txLine[0] == '\r' ? 2 : 0), txLine + length);
         const auto tail = lv_snprintf(txLine + length, sizeof txLine - static_cast<unsigned>(length),

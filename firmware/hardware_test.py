@@ -1119,7 +1119,7 @@ def test_uart(board):
     assert (captures, exhaust_closed, inlet_closed) == (99, 1, 0)
     board.cpu.mem_write(telemetry_address, struct.pack("<IIBB2xIBBBx", captures, 80, 1, 0, 2, 2, 1, 0))
     board.cpu.mem_write(telemetry_address + 20, struct.pack("<IIII", 321, 55, 42, 2))
-    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII B3x", 123, 480, 20, 30, 1, 2, 0, 1))
+    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2))
     board.call(update, started_at + 999, sample_address)
     assert not board.read(enabled) & tx_event and board.read(PA + 0x0c) & tx
     board.call(update, started_at + 1000, sample_address)
@@ -1127,7 +1127,7 @@ def test_uart(board):
     expected = (b"chamber_C:-1.2,heater_C:45.1,rh_pct:0.0,lid_open:1,fan_rpm_est:2970,fan_fg_Hz:99.0,"
                 b"fan_pwm_pct:80,heat_on:0,exhaust_closed:1,exhaust_drive:1,exhaust_fault:0,inlet_closed:0,"
                 b"inlet_drive:-1,inlet_fault:1,chamber_valid:1,heater_valid:1,rh_valid:0,"
-                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0".encode())
+                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:2,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0".encode())
     import binascii
     expected += f"*{binascii.crc_hqx(expected, 0xffff):04X}\r\n".encode()
     transmitted = exchange(wire(b"Hallo UART!\r\n"))
@@ -1155,7 +1155,7 @@ def test_uart(board):
     assert board.call(prefix + "messageCount()") == 8 and message(0) == b"0" and message(7) == b"7"
 
     # Verify a command received on the actual interrupt-driven UART is decoded once.
-    command_address = sample_address + 96
+    command_address = sample_address + 160
     take = prefix + "takeCommand(h1::cold::remote::Command&)"
     acknowledge = prefix + "acknowledge(h1::cold::remote::Command const&, h1::cold::remote::Result)"
     body = b"123456,TEMP,65"
@@ -1172,6 +1172,17 @@ def test_uart(board):
     exchange(wire(packet))
     board.call(update, 1650, sample_address)
     assert not board.call(take, command_address)
+
+    # STOP preempts an unprocessed START, and another START cannot displace it.
+    def command_packet(body):
+        return b"@" + body + f"*{binascii.crc_hqx(body, 0xffff):04X}\n".encode()
+    exchange(wire(command_packet(b"123457,START,0") + command_packet(b"123458,STOP,0") +
+                  command_packet(b"123459,START,0")))
+    board.call(update, 1700, sample_address)
+    assert board.call(take, command_address)
+    assert struct.unpack("<III", board.cpu.mem_read(command_address, 12)) == (123458, 3, 0)
+    assert not board.call(take, command_address)
+    board.call(acknowledge, command_address, 1)
 
     board.call(update, started_at + 2000, sample_address)
     at_time(deadline(tx_compare))

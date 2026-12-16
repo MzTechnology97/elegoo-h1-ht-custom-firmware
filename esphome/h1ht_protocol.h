@@ -54,8 +54,17 @@ struct Telemetry {
       char *e=nullptr; double v=strtod(it->second.c_str(),&e);
       if(!e||*e||!std::isfinite(v))return false;
     }
+    if (values.count("proto")) {
+      for (auto key : {"proto","armed","fan_set","rot_speed","rot_runs","rx_bad","rx_drop","rx_over","tx_abort","heat_ticks","at_temp_s"}) {
+        auto it=values.find(key); if(it==values.end() || it->second.empty()) return false;
+        for(char c:it->second) if(c<'0'||c>'9') return false;
+        char* end=nullptr; unsigned long long n=strtoull(it->second.c_str(),&end,10);
+        if(*end || n>UINT32_MAX) return false;
+      }
+    }
     return true;
   }
+  bool has(const char* key) const {return values.count(key)!=0;}
   float get(const char* key) const {return strtof(values.at(key).c_str(),nullptr);}
   uint32_t integer(const char* key) const {return static_cast<uint32_t>(strtoul(values.at(key).c_str(),nullptr,10));}
 };

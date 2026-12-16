@@ -436,8 +436,10 @@ struct ScreenBuilder {
                cycle.settings.fastRotation);
         toggle(370, "Non-stop drying", cycle.phase() == Phase::idle ? Action::nonStop : Action::none,
                cycle.nonStop());
-        text(root, "Set speed under Spool rotation > Continuous. Non-stop skips time and humidity limits for one run.",
-             12, 447, &lv_font_montserrat_14, muted, 346);
+        toggle(447, "Allow remote start", cycle.settings.uartEnabled ? Action::remoteArm : Action::none,
+               context.remoteArmed);
+        text(root, "Remote start requires local permission each boot. Check spool and close lid.",
+             12, 524, &lv_font_montserrat_14, muted, 346);
     }
 
     void filament() {
@@ -720,7 +722,7 @@ struct ScreenBuilder {
         backPanel("About");
         panel(root, {14, 67, 452, 237}, card, 12);
         text(root, "ELEGOO H1 HT", 29, 92, &lv_font_montserrat_24);
-        text(root, "SPA001-MB V1.2  /  Beta 0.21-R1", 30, 128, &lv_font_montserrat_14, muted);
+        text(root, "SPA001-MB V1.2  /  Beta 0.21-R2", 30, 128, &lv_font_montserrat_14, muted);
         text(root, "Made by Lukas Hilverda", 30, 161, &lv_font_montserrat_16);
         text(root, "lukashilverda.nl", 30, 232, &lv_font_montserrat_14, muted);
         text(root, "github.com/lukashilverda/\nelegoo-h1-ht-custom-firmware", 30, 250, &lv_font_montserrat_14, muted);
