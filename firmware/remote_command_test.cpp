@@ -27,5 +27,6 @@ int main() {
     assert(!unpackProgram(4u | (1u<<4) | (20u<<12) | (1u<<19), p));
     assert(parse(frame("4,ROT_SPEED,75").c_str(),c) && c.verb==Verb::rotation_speed);
     assert(parse(frame("5,PROGRAM,123").c_str(),c) && c.verb==Verb::program);
+    assert(parse(frame("6,DISPLAY,1").c_str(),c) && c.verb==Verb::display && c.arg==1);
     std::puts("Remote protocol CRC, strict command parsing and atomic program passed.");
 }

@@ -14,7 +14,7 @@ using namespace h1;
 using namespace h1::cold;
 
 namespace {
-constexpr Inputs ready{true, 220, true, false, true, 0};
+constexpr Inputs ready{true, 220, true, false, true, 0, false, 0, 300};
 constexpr std::uint32_t erased = 0xffffffffu;
 using namespace journalFlash;
 std::array<std::uint32_t, 2 * pageWords> flash;
@@ -30,7 +30,7 @@ void testPresets() {
         assert(cycle.seconds() == 28800);
     }
     cycle.restoreDefaults();
-    assert(cycle.settings.profile == 0 && cycle.settings.lidDetection && cycle.settings.rotation == Rotation::interval);
+    assert(cycle.settings.profile == 0 && cycle.settings.lidDetection && cycle.settings.rotation == Rotation::off);
 }
 
 void testVentContactDuringDrying() {
@@ -154,6 +154,7 @@ void testNonStop() {
     flash.fill(erased);
     Journal journal;
     Cycle cycle;
+    cycle.settings.rotation = Rotation::interval;
     cycle.selectCustom(55, 60, 20, 30);
     assert(cycle.settings.setPowerOnProfile(0));
     cycle.setNonStop(true);
@@ -202,6 +203,7 @@ void testNonStop() {
 
 void testTiming() {
     Cycle cycle;
+    cycle.settings.rotation = Rotation::interval;
     assert(cycle.start(20, {}) == StartResult::waitingForSensors);
     assert(cycle.start(20, ready) == StartResult::started);
     assert(cycle.outputs(20).vents == VentTarget::closed && cycle.outputs(20).fan);
@@ -297,6 +299,7 @@ void testWarmAndWrap() {
     auto warm = ready;
     warm.filteredChamberTenths = 550;
     Cycle cycle;
+    cycle.settings.rotation = Rotation::interval;
     assert(cycle.start(start, warm) == StartResult::started);
     assert(cycle.phase() == Phase::warmStart && cycle.outputs(start).vents == VentTarget::open);
     cycle.update(start + 1000, warm);
@@ -317,6 +320,7 @@ void testWarmAndWrap() {
 
 void testInterlocks() {
     Cycle cycle;
+    cycle.settings.rotation = Rotation::interval;
     auto open = ready;
     open.lidOpen = true;
     assert(cycle.start(0, open) == StartResult::closeLid);
@@ -439,6 +443,39 @@ void testAutomaticLidResume() {
     assert(cycle.start(11000, ready, StartTrigger::lidClosed) == StartResult::unavailable);
 }
 
+void testPersistentRemoteAndRecovery() {
+    flash.fill(erased);
+    Journal journal;
+    Cycle cycle(journal.load());
+    assert(cycle.settings.rotation == Rotation::off);
+    cycle.settings.uartEnabled = true;
+    cycle.settings.remoteArmed = true;
+    cycle.settings.displayEconomy = true;
+    assert(cycle.settings.powerOnProfile == powerOnOff);
+    assert(cycle.start(0, ready) == StartResult::started);
+    cycle.update(2000, ready);
+    assert(!cycle.outputs(2000).motor);
+    assert(journal.save(cycle.snapshot()));
+    Cycle reboot(journal.load());
+    assert(reboot.settings.remoteArmed && reboot.settings.displayEconomy && reboot.settings.uartEnabled && reboot.canStartOnPowerOn());
+    assert(reboot.seconds() == presetSeconds-2);
+    assert(reboot.start(10000, ready, StartTrigger::powerOn) == StartResult::started);
+    assert(reboot.seconds() == presetSeconds-2 && !reboot.outputs(10000).motor);
+    reboot.pause(11000);
+    assert(journal.save(reboot.snapshot()));
+    assert(!Cycle(journal.load()).canStartOnPowerOn());
+    reboot.stop();
+    assert(journal.save(reboot.snapshot()));
+    Cycle stopped(journal.load());
+    assert(stopped.settings.remoteArmed && !stopped.canStartOnPowerOn());
+    stopped.settings.setRotation(Rotation::continuous);
+    stopped.settings.setRotation(Rotation::off);
+    assert(journal.save(stopped.snapshot()));
+    assert(journal.load().settings.preferredRotation == Rotation::continuous);
+    stopped.settings.remoteArmed = false;
+    assert(journal.save(stopped.snapshot()) && !journal.load().settings.remoteArmed);
+}
+
 void testPowerOnPrograms() {
     flash.fill(erased);
     Journal journal;
@@ -458,6 +495,7 @@ void testPowerOnPrograms() {
     open.lidOpen = true;
     recovered.settings.lidDetection = false;
     assert(recovered.start(4000, open, StartTrigger::powerOn) == StartResult::closeLid);
+    recovered.settings.lidDetection = true;
     assert(recovered.start(4100, ready, StartTrigger::powerOn) == StartResult::started);
     assert(recovered.seconds() == 120 * 60 - 3);
     recovered.pause(5100);
@@ -476,9 +514,9 @@ void testPowerOnPrograms() {
     assert(repeat.settings.setPowerOnProfile(1));
     assert(journal.save(repeat.snapshot()));
     Cycle fixed(journal.load());
-    assert(fixed.powerOnProgramProfile() == 1 && fixed.settings.custom());
+    assert(fixed.powerOnProgramProfile() == customProfile && fixed.settings.custom());
     assert(fixed.start(7000, ready, StartTrigger::powerOn) == StartResult::started);
-    assert(fixed.settings.profile == 1 && fixed.seconds() == presetSeconds);
+    assert(fixed.settings.profile == customProfile && fixed.seconds() == 120 * 60);
     fixed.thermostatFault(7100);
     fixed.stop();
     assert(journal.save(fixed.snapshot()) && !Cycle(journal.load()).canStartOnPowerOn());
@@ -1225,6 +1263,23 @@ void testService() {
     assert(!screen.update(570000, 1, false));
     assert(screen.update(630000, 1, false));
 
+    ScreenIdle eco;
+    assert(eco.update(10, 0, false, true));
+    assert(eco.update(20, 0, false, true));
+    assert(!eco.touch(30, true) && !eco.off());
+    assert(!eco.update(40, 0, false, true));
+    assert(!eco.touch(50, false) && !eco.touch(60, false));
+    assert(!eco.update(30039, 0, false, true));
+    assert(eco.update(30040, 0, false, true));
+    assert(!eco.update(31000, 0, true, true));
+    assert(!eco.update(32000, 0, false, true));
+    assert(eco.update(62000, 0, false, true));
+    assert(!eco.update(62001, 0, false, false));
+    ScreenIdle bootEco;
+    assert(!bootEco.update(1, 0, true, true));
+    assert(!bootEco.update(500, 0, false, true));
+    assert(bootEco.update(30500, 0, false, true));
+
     History history;
     for (unsigned i = 0; i <= 96; ++i) history.add(i * 30, {static_cast<std::int16_t>(i), 10, 20});
     assert(history.size() == 49 && history.intervalSeconds() == 60);
@@ -1301,6 +1356,7 @@ int main() {
     testInterlocks();
     testPausedProgramEdits();
     testAutomaticLidResume();
+    testPersistentRemoteAndRecovery();
     testPowerOnPrograms();
     testCustom();
     testExtendedCustomStorage();

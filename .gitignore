@@ -7,3 +7,5 @@ __pycache__/
 
 /esphome/secrets.yaml
 /esphome/.esphome/
+
+/firmware/build-r3-clean/

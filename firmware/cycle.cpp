@@ -167,14 +167,18 @@ void Cycle::selectCustom(unsigned temperature, unsigned minutes, unsigned humidi
 
 bool Cycle::canStartOnPowerOn() const {
     if (nonStop_ || powerOnBlocked_ || (phase_ != Phase::idle && phase_ != Phase::recovery)) return false;
+    if (phase_ == Phase::recovery) return true;
     const auto preset = settings.powerOnProfile;
     if (preset == powerOnLast) return phase_ == Phase::recovery || settings.lastProgram.profile != powerOnOff;
     return preset != customProfile && settings.hasProfile(preset);
 }
 
 void Cycle::selectPowerOnProgram() {
+    if (phase_ == Phase::recovery) return;
     if (settings.powerOnProfile != powerOnLast) {
+        const auto rotation = settings.rotation;
         stop();
+        settings.setRotation(rotation);
         selectProfile(settings.powerOnProfile);
     } else if (phase_ == Phase::idle) {
         auto last = settings.lastProgram;
@@ -208,6 +212,8 @@ StartResult Cycle::start(std::uint32_t now, const Inputs& inputs, StartTrigger t
     if (inputs.lidOpen && (settings.lidDetection || trigger != StartTrigger::manual)) return StartResult::closeLid;
     if (!inputs.chamberValid || !inputs.thermistorValid) return StartResult::waitingForSensors;
     if (trigger != StartTrigger::manual && inputs.ventFaults) return StartResult::unavailable;
+    if (trigger == StartTrigger::powerOn && phase_ == Phase::recovery &&
+        (!settings.lidDetection || inputs.humidityTenths < 0)) return StartResult::unavailable;
 
     if (trigger == StartTrigger::powerOn) selectPowerOnProgram();
     const bool freshStart = phase_ == Phase::idle;
@@ -242,6 +248,7 @@ void Cycle::advance(std::uint32_t now) {
 
 void Cycle::finish(Completion completion) {
     completion_ = completion;
+    settings.setRotation(Rotation::off);
     phase_ = Phase::finished;
     vents_ = VentTarget::closed;
     manualFan_ = 0;
@@ -268,6 +275,7 @@ void Cycle::pause(std::uint32_t now) {
 void Cycle::stop() {
     elapsedMs_ = effectiveMs_ = 0;
     nonStop_ = false;
+    settings.setRotation(Rotation::off);
     phase_ = Phase::idle;
     notice_ = Notice::none;
     vents_ = VentTarget::closed;

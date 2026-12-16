@@ -16,7 +16,7 @@ Status: 2026-12-16. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | --- | --- | --- |
 | R1 | CRC UART telemetry/control, ESPHome native API, ESP32-C3 and D1 Mini | Published: e07114b, 81861b5 |
 | R2 | Protocol 2, stop priority, local permission, atomic programs, fan/rotation parameters, humidity/energy/diagnostics, common YAML | Published: 1ed8c3a |
-| R3 | Persistent permission, rotation off by default, independent switch, interrupted cycle recovery | WIP locally; build/unit tests passed, emulator regression unresolved |
+| R3 | Persistent permission, rotation off by default, independent switch, interrupted cycle recovery, display economy | Published; clean build, unit and emulator tests passed; physical validation pending |
 | R4 | Climate, named profile management, black box, diagnostics/energy refinements | Planned |
 | R5 | Adaptive drying, bounded maintenance mode, scheduling and notifications | Planned |
 | R6 | GD32 remote update through ESPHome/SWD, signed releases and recovery | Planned; design documented; can be developed in parallel after safety prerequisites |
@@ -45,23 +45,24 @@ Numbers are proposed milestones, not release dates. Dependencies and hardware te
 - [x] ARM build, unit/emulator tests, both YAML configs validated. ESP compilation deliberately left to Home Assistant for R2 and later.
 - [ ] Validate actual sensor readings, interlocks and synchronization on a real appliance.
 
-## R3 — user-requested behavior (WIP, not published as firmware)
+## R3 — user-requested behavior (published, experimental)
 
-- [x] Local implementation: journal-backed remote start permission survives ESP/GD32 reboot, outage, STOP and fault; safety gate remains independent.
-- [x] Local implementation: rotation defaults off, including old configuration migration; separate HA switch, remember interval/continuous preference, OFF on STOP/normal completion.
-- [x] Local implementation: actual power-on reset resumes saved interrupted timed cycle even with idle startup Off or another startup preset; no counting unpowered time; retain countdown and safe sensor/lid checks.
-- [x] Local implementation: protocol 3 and gateway compatibility with protocol 2; unit tests and YAML config validation.
-- [ ] Resolve touchscreen emulator regression (profile edit/save scenario; manual fan gesture also investigated); rerun full regression suite before publishing.
+- [x] Implemented: journal-backed remote start permission survives ESP/GD32 reboot, outage, STOP and fault; safety gate remains independent.
+- [x] Implemented: rotation defaults off, including old configuration migration; separate HA switch, remember interval/continuous preference, OFF on STOP/normal completion.
+- [x] Implemented: actual power-on reset resumes saved interrupted timed cycle even with idle startup Off or another startup preset; no counting unpowered time; retain countdown and safe sensor/lid checks.
+- [x] Implemented: protocol 3 and gateway compatibility with protocol 2; unit tests and YAML config validation.
+- [x] Clean ARM rebuild in a separate build directory fixed the previous emulator regressions; full hardware emulation suite passed, including profile save and manual fan.
 - [ ] Verify on-device checkpoint persistence, power cuts, reset causes, manual pause/fault/non-stop exclusion, idle behavior and live rotation.
 - [ ] Per-material rotation preferences (optional, separate from explicit enable); current implementation stores global mode/speed/runs, not individual profile rotation.
-- [ ] Ensure a completed/stopped cycle does not resume as an interrupted cycle. Preserve the upstream separate idle-start setting; leave it Off for recovery-only behavior.
+- [x] Unit tests verify stopped cycles with idle startup Off are not automatically restarted. Preserve the upstream separate idle-start setting; leave it Off for recovery-only behavior.
+- [ ] Physical power-cut validation after STOP and completion.
 
-### Display economy (R3 local WIP)
+### Display economy (R3 published)
 
-- [x] Local implementation: journal-persisted backlight economy mode, off by default; Settings > Screen timeout and HA switch Display economy.
-- [x] Local implementation: DISPLAY 0/1 and CRC telemetry disp_econ/backlight, capability detection, actual state readback; applies to D1 Mini and ESP32-C3.
-- [x] Local implementation: touch wakes screen for 30 seconds; first touch is consumed; boot, countdown, lid/fault, storage errors and diagnostics retain existing keep-awake priority.
-- [x] ARM build, host tests (persistence, touch/alert override, parser) and both YAML configs validated. Full R3 regression remains unresolved.
+- [x] Implemented: journal-persisted backlight economy mode, off by default; Settings > Screen timeout and HA switch Display economy.
+- [x] Implemented: DISPLAY 0/1 and CRC telemetry disp_econ/backlight, capability detection, actual state readback; applies to D1 Mini and ESP32-C3.
+- [x] Implemented: touch wakes screen for 30 seconds; first touch is consumed; boot, countdown, lid/fault, storage errors and diagnostics retain existing keep-awake priority.
+- [x] Clean ARM build, host tests (persistence, touch/alert override, parser), full emulator suite and both YAML configs validated. Additional PD13 emulator test passed for economy mode: sleep, fault wake, acknowledgement and 30-second inactivity.
 - [ ] Verify on actual board that backlight is on the 3.3 V rail and measure regulator current/temperature and transient voltage under Wi-Fi load. Do not assume disabling backlight provides sufficient current headroom.
 - [ ] Optional later optimization: validate controller-specific LCD sleep/wake and redraw, avoid unnecessary rendering while asleep without delaying safety loop. Current implementation disables LED backlight only; LCD logic/touch remain powered.
 

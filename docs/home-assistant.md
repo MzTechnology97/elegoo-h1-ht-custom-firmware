@@ -1,8 +1,8 @@
 # Home Assistant and ESPHome integration
 
-See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update design](remote-firmware-update.md). Published baseline R2 (1ed8c3a); R3 behavior and update entities are planned/WIP unless explicitly marked otherwise.
+See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update design](remote-firmware-update.md). Published baseline R3 (experimental, software tests passed). The GD32 update entity remains planned.
 
-## Architecture and setup (R2)
+## Architecture and setup (R3)
 
 The GD32 owns the drying state machine, heater regulation, fan, vent, rotation, watchdog and safety. ESPHome is a local native-API gateway; Home Assistant displays the actual state and sends validated requests. No MQTT or cloud service is required. ESP/HA outages do not stop an autonomous running cycle.
 
@@ -10,7 +10,7 @@ The GD32 owns the drying state machine, heater regulation, fan, vent, rotation, 
 2. Use D1 Mini (ESP8266) or ESP32-C3. In normal UART mode PA14/CLK is dryer TX to GPIO5 (D1 on D1 Mini); PA13/DIO is dryer RX from GPIO4 (D2). Use an appropriate galvanically isolated 3.3 V TTL interface and verified supply. Do not assume the header can supply ESP Wi-Fi peaks, or that its ground is isolated from mains. Program the ESP while disconnected from the dryer; avoid USB backfeed. RST is not required for UART.
 3. Copy ONE board YAML (`esphome/elegoo-h1-ht-d1-mini.yaml` or `esphome/elegoo-h1-ht.yaml`) plus `h1ht-common.yaml` and `h1ht_protocol.h` to the ESPHome config directory (often /config/esphome). Keep both support files beside the device YAML. Do not register both board YAMLs for the same appliance name.
 4. Configure private `secrets.yaml`: wifi_ssid, wifi_password, dryer_api_key (unique 32-byte base64), dryer_ota_password. Use ESPHome Device Builder in HA to validate, compile and install. Add the discovered ESPHome device in Settings > Devices & services. Do not expose native API, OTA or debug services to the public Internet.
-5. Check UART online, protocol version, temperatures, RH and diagnostics before using commands. Enable Allow remote start locally; R2 resets this permission on reboot/STOP/fault. Secure the spool before disabling its reminder if remote START is required. Leave lid detection and standard thermal limits enabled.
+5. Check UART online, protocol version, temperatures, RH and diagnostics before using commands. Enable Allow remote start locally; R3 stores this permission in the GD32 journal, so normal reboot, STOP and faults do not clear it. A firmware installation or factory reset may erase settings; verify permission after updating. Secure the spool before disabling its reminder if remote START is required. Leave lid detection and standard thermal limits enabled.
 
 ## Entity inventory (R2 published)
 
@@ -49,11 +49,11 @@ This changes the program, not the running state. The hold must be less than the 
 
 Use a dashboard with live sensors, program controls, status/permissions, command result, and a separate diagnostics section. Suggested HA automations: notify on transition to Finished, fault code nonzero, UART disconnect, or available updates once implemented. Avoid repeated notifications by detecting transitions. Do not automatically start after an ESP reconnect, fault, or software reset. Never infer a successful command from button press alone. Energy is estimated from PTC on-time and configured wattage; no measurement of whole appliance, resets on ESP reboot, excludes long gaps. HA history may retain past samples; use the energy dashboard only with these limitations understood.
 
-## R3 behavior (local WIP, not published)
+## R3 behavior (published, experimental)
 
-Permission becomes persistent; a fault still blocks unsafe commands. Spool rotation defaults Off after migration, factory defaults, STOP and completion. Planned/current local switch Spool rotation enabled restores the remembered interval/continuous mode. Rotation mode stays separate from material selection. Per-material rotation preferences are not implemented yet. Recovery after genuine loss of power uses the saved timed cycle and remaining time, not the previous full program; manual pauses, fault, watchdog/software reset and non-stop mode are excluded. Keep idle startup Off for recovery-only operation. No network reconnect starts a cycle. Physical testing and full emulator regression remain pending.
+Permission is persistent; a fault still blocks unsafe commands. Spool rotation defaults Off after migration, factory defaults, STOP and completion. The Spool rotation enabled switch restores the remembered interval/continuous mode. Rotation mode stays separate from material selection. Per-material rotation preferences are not implemented yet. Recovery after genuine loss of power uses the saved timed cycle and remaining time, not the previous full program; manual pauses, fault, watchdog/software reset and non-stop mode are excluded. Keep idle startup Off for recovery-only operation. No network reconnect starts a cycle. Full emulator regression passed after a clean build; physical testing remains pending.
 
-### Display economy (R3 local WIP)
+### Display economy (R3 published)
 
 A persistent Display economy switch controls the backlight policy, not heater power. The same setting is accessible locally under Settings > Screen timeout. When enabled the screen stays dark during normal remote operation, temporarily wakes on touch for 30 seconds of inactivity, and wakes for the original safety/diagnostic conditions. Disable the switch to restore the normal configured timeout. The Display backlight active binary sensor reports actual commanded backlight state; Display economy available reports capability detection (both fields must be present in valid CRC telemetry). Old firmware rejects the new command at gateway level. No command is automatically sent on ESP reboot/reconnection.
 
@@ -94,5 +94,5 @@ Use a dedicated programmer backend and exclusive hardware ownership, not two com
 - [ ] Verify both board configs in ESPHome; compile/install from HA for the installed board.
 - [ ] Compare HA values against touchscreen; confirm no commands on reconnect, valid CRC/readback under Wi-Fi load.
 - [ ] Confirm start safety gating, local/remote STOP, lid/fault behavior and timeout handling.
-- [ ] Confirm R3 persistence, rotation and power-cut recovery after release.
+- [ ] Confirm R3 persistence, rotation and power-cut recovery on the appliance.
 - [ ] Qualify updater on spare board with heater disconnected; only then supervised appliance trials.

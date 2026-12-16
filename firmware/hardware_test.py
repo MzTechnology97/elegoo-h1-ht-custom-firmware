@@ -268,7 +268,9 @@ class Board:
         stack, reset = struct.unpack_from("<II", self.image)
         self.cpu.reg_write(UC_ARM_REG_SP, stack)
         self.booting = True
-        self.cpu.emu_start(reset, RETURN, timeout=15_000_000)
+        # Wall-clock budget, not simulated appliance time. Slow WSL hosts can
+        # otherwise stop before a scenario reaches its explicit assertions.
+        self.cpu.emu_start(reset, RETURN, timeout=60_000_000)
 
     def load_saved_cycle(self, payload, header=0x48435431):
         sequence = 1
@@ -278,7 +280,7 @@ class Board:
         checksum = zlib.crc32(data)
         self.cpu.mem_write(JOURNAL, struct.pack("<IIII", header, sequence, payload, checksum))
 
-    def load_config(self, seconds, power_on=None, reminder=True, display_timeout=0):
+    def load_config(self, seconds, power_on=None, reminder=True, display_timeout=0, display_economy=False):
         sequence = 1
         total = 8 * 60 * 60 if seconds else 0
         program = 55 | (16 << 8)
@@ -287,7 +289,7 @@ class Board:
         header = 0x48435433
         if power_on is not None:
             header = 0x48435435
-            settings += [power_on | (0xff << 8) | (0 if reminder else 1 << 16), 0]
+            settings += [power_on | (0xff << 8) | (0 if reminder else 1 << 16) | (int(display_economy) << 31), 0]
         payload = struct.pack(f"<{len(settings)}I", *settings)
         checksum = zlib.crc32(struct.pack("<III", sequence, seconds, total) + payload)
         self.cpu.mem_write(JOURNAL, struct.pack("<IIIII", header, sequence, seconds, total, checksum) + payload)
@@ -378,9 +380,11 @@ class Board:
             assert self.lid_cutoff_verified
 
 
-def test_fault_backlight(board):
-    # One-minute timeout, sound muted. Observe physical PD13 writes, not UI state.
-    board.load_config(0, power_on=0xff, reminder=False, display_timeout=1)
+def test_fault_backlight(board, economy=False):
+    # Observe physical PD13 writes, not UI state. Exercise both timeout policies.
+    board.load_config(0, power_on=0xff, reminder=False, display_timeout=0 if economy else 1,
+                      display_economy=economy)
+    timeout = 30000 if economy else 60000
     board.has_real_inputs = board.heat_enabled_by_test = True
     board.cut_heating_after = 1 << 30
     board.write(PC + 8, VENT_READY | 1)
@@ -395,7 +399,7 @@ def test_fault_backlight(board):
                 # The fault should wake the screen before LVGL builds the dialog.
                 assert not board.saw_screen_label
             if len(lights) == 4:
-                assert acknowledged is not None and board.read(board.ticks) - acknowledged >= 59995
+                assert acknowledged is not None and board.read(board.ticks) - acknowledged >= timeout - 5
             lights.append(address == 0x40011410)
 
     def sample(cpu, _address, _size, _user):
@@ -416,8 +420,8 @@ def test_fault_backlight(board):
             board.write(board.ticks, now + 120000)
         if fault_at is not None and board.home_at > fault_at and acknowledged is None:
             acknowledged = now
-            board.write(board.ticks, now + 59900)
-        if acknowledged is not None and now - acknowledged >= 60010:
+            board.write(board.ticks, now + timeout - 100)
+        if acknowledged is not None and now - acknowledged >= timeout + 10:
             cpu.emu_stop()
             return
         failed = len(lights) == 3
@@ -518,8 +522,8 @@ def test_filament_profile_flow(board):
     assert not board.heating
 
 
-def test_automatic_start_and_lid(board):
-    board.load_config(700, power_on=0xfe)
+def test_automatic_start_and_lid(board, power_on=0xfe):
+    board.load_config(700, power_on=power_on)
     board.write(RCU + 0x24, (1 << 27) | (1 << 26))
     board.write(PC + 8, VENT_READY | 1)
     board.write(PA + 8, LID_OPEN | 2)
@@ -818,8 +822,14 @@ def test_manual_fan(board):
             if 210 <= elapsed < 370:
                 cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", 245, 285 - (elapsed - 210)))
                 hit = True
+            # Drag the slider knob to its minimum instead of tapping the exact edge.
+            # The latter can miss the LVGL hit-test when the knob is at midrange.
+            if 670 <= elapsed < 745:
+                x = 240 if elapsed < 700 else 30
+                cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", x, 155))
+                hit = True
             for start, x, y in ((80, 40, 165), (410, 280, 282), (540, 240, 155),
-                                (670, 44, 155), (800, 240, 155)):
+                                (800, 240, 155)):
                 if start <= elapsed < start + 55:
                     cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", x, y))
                     hit = True
@@ -827,7 +837,7 @@ def test_manual_fan(board):
             if 630 <= elapsed < 660 or 890 <= elapsed < 900:
                 assert 2300 <= board.read(FAN_COMPARE) <= 2500
             elif 760 <= elapsed < 790 or elapsed >= 950:
-                assert not board.read(FAN_COMPARE)
+                assert not board.read(FAN_COMPARE), (elapsed, board.read(FAN_COMPARE))
             assert not board.heating and board.read(PC + 0x0C) & MOTOR_DISABLED
             if elapsed >= 1100:
                 cpu.emu_stop()
@@ -1119,7 +1129,7 @@ def test_uart(board):
     assert (captures, exhaust_closed, inlet_closed) == (99, 1, 0)
     board.cpu.mem_write(telemetry_address, struct.pack("<IIBB2xIBBBx", captures, 80, 1, 0, 2, 2, 1, 0))
     board.cpu.mem_write(telemetry_address + 20, struct.pack("<IIII", 321, 55, 42, 2))
-    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2))
+    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII BB2x", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2, 1, 0))
     board.call(update, started_at + 999, sample_address)
     assert not board.read(enabled) & tx_event and board.read(PA + 0x0c) & tx
     board.call(update, started_at + 1000, sample_address)
@@ -1127,7 +1137,7 @@ def test_uart(board):
     expected = (b"chamber_C:-1.2,heater_C:45.1,rh_pct:0.0,lid_open:1,fan_rpm_est:2970,fan_fg_Hz:99.0,"
                 b"fan_pwm_pct:80,heat_on:0,exhaust_closed:1,exhaust_drive:1,exhaust_fault:0,inlet_closed:0,"
                 b"inlet_drive:-1,inlet_fault:1,chamber_valid:1,heater_valid:1,rh_valid:0,"
-                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:2,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0".encode())
+                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0".encode())
     import binascii
     expected += f"*{binascii.crc_hqx(expected, 0xffff):04X}\r\n".encode()
     transmitted = exchange(wire(b"Hallo UART!\r\n"))
@@ -1446,8 +1456,9 @@ def main():
     test_stack_guard(Board(args.image, args.nm))
     test_startup_requires_power_on(Board(args.image, args.nm), (1 << 27) | (1 << 28))
     test_startup_requires_power_on(Board(args.image, args.nm), 1 << 29)
-    test_startup_requires_power_on(Board(args.image, args.nm), 1 << 27, previous_format=True)
+    test_startup_requires_power_on(Board(args.image, args.nm), 1 << 29, previous_format=True)
     test_automatic_start_and_lid(Board(args.image, args.nm))
+    test_automatic_start_and_lid(Board(args.image, args.nm), power_on=0xff)
     test_cancel_automatic_start(Board(args.image, args.nm))
     for fallback, reload in ((Board(args.image, args.nm, crystal=False), 47999),
                              (Board(args.image, args.nm, high_drive=False), 47999),
@@ -1459,6 +1470,7 @@ def main():
     Board(args.image, args.nm).start_control_scenario(reminder=False)
     Board(args.image, args.nm).start_control_scenario(fault="sensor")
     test_fault_backlight(Board(args.image, args.nm))
+    test_fault_backlight(Board(args.image, args.nm), economy=True)
     Board(args.image, args.nm).start_control_scenario(fault="over_temperature")
     print("ARM clocks, LCD, STEP, buzzer volume, journal, lid, fan PWM, isolated vent outputs, profile saving and heated touchscreen cycle passed.")
     test_uart(Board(args.image, args.nm))

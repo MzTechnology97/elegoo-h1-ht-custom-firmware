@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstring>
 namespace h1::cold::remote {
-enum class Verb : unsigned { start, pause, resume, stop, temperature, duration, humidity, hold, profile, rotation, fan, rotation_speed, rotation_runs, program };
+enum class Verb : unsigned { start, pause, resume, stop, temperature, duration, humidity, hold, profile, rotation, fan, rotation_speed, rotation_runs, program, display };
 enum class Result : unsigned { none, ok, busy, range, unsafe, local_confirmation, failed };
 struct Command { std::uint32_t id = 0; Verb verb = Verb::stop; unsigned arg = 0; };
 inline std::uint16_t crc(const char* begin, const char* end) {
@@ -53,7 +53,7 @@ inline bool parse(const char* line, Command& out) {
     if (p==star) return false;
     ++p;
     if (!number(p,star,arg) || p!=star) return false;
-    constexpr const char* names[]={"START","PAUSE","RESUME","STOP","TEMP","TIME","RH","HOLD","PROFILE","ROTATION","FAN","ROT_SPEED","ROT_RUNS","PROGRAM"};
+    constexpr const char* names[]={"START","PAUSE","RESUME","STOP","TEMP","TIME","RH","HOLD","PROFILE","ROTATION","FAN","ROT_SPEED","ROT_RUNS","PROGRAM","DISPLAY"};
     for (unsigned i=0;i<sizeof(names)/sizeof(names[0]);++i) {
         if (std::strlen(names[i])==length && std::memcmp(name,names[i],length)==0) {
             if (i<4 && arg!=0) return false;

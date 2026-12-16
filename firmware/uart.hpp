@@ -22,6 +22,7 @@ struct Sample {
     unsigned remainingSeconds, durationSeconds, humidityTarget, humidityHoldMinutes, profile, rotation, notice;
     bool remoteStartAllowed, remoteArmed;
     unsigned manualFan, rotationSpeed, rotationRuns;
+    bool displayEconomy, backlight;
 };
 
 void preparePins();

@@ -73,7 +73,7 @@ inline constexpr unsigned maxRotationRuns = 5;
 struct Settings {
     unsigned profile = 0;
     bool fahrenheit = false;
-    Rotation rotation = Rotation::interval;
+    Rotation rotation = Rotation::off;
     bool lidDetection = true;
     unsigned soundMask = allSounds;
     unsigned customTemperature = customTemperatureDefault;
@@ -93,6 +93,13 @@ struct Settings {
     unsigned rotationRuns = defaultRotationRuns;
     bool precisionHeat = false;
     bool fastRotation = false;
+    bool remoteArmed = false;
+    bool displayEconomy = false;
+    Rotation preferredRotation = Rotation::interval;
+    void setRotation(Rotation mode) {
+        rotation = mode;
+        if (mode != Rotation::off) preferredRotation = mode;
+    }
 
     unsigned rotationLimit() const { return fastRotation ? extendedRotationSpeed : maxRotationSpeed; }
     void setFastRotation(bool enabled) {

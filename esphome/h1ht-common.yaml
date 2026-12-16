@@ -53,6 +53,10 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: '0'
+  - id: display_capable
+    type: bool
+    restore_value: false
+    initial_value: 'false'
   - id: protocol_version
     type: uint32_t
     restore_value: false
@@ -97,8 +101,14 @@ uart:
           const bool restarted = id(dryer_link).state && t.integer("ms") < id(dryer_ms);
           const uint32_t proto = t.has("proto") ? t.integer("proto") : 1;
           id(protocol_version)=proto;
+          id(display_capable)=t.has("disp_econ") && t.has("backlight");
+          id(display_available).publish_state(id(display_capable));
+          if(id(display_capable)) {
+            id(display_economy).publish_state(t.integer("disp_econ")!=0);
+            id(display_backlight).publish_state(t.integer("backlight")!=0);
+          }
           id(protocol_sensor).publish_state(proto);
-          if (proto == 2) {
+          if (proto == 2 || proto == 3) {
             id(armed).publish_state(t.integer("armed") != 0);
             id(fan_manual).publish_state(t.get("fan_set"));
             id(rotation_speed).publish_state(t.get("rot_speed"));
@@ -160,7 +170,7 @@ uart:
           id(inlet).publish_state(t.integer("inlet_closed") != 0);
           id(exhaust_fault).publish_state(t.integer("exhaust_fault") != 0);
           id(inlet_fault).publish_state(t.integer("inlet_fault") != 0);
-          id(ready).publish_state(proto==2 && t.integer("remote_start") != 0);
+          id(ready).publish_state((proto==2 || proto==3) && t.integer("remote_start") != 0);
           id(target).publish_state(t.get("target_C"));
           id(duration).publish_state(t.get("duration_s") / 60.0f);
           id(humidity_target).publish_state(t.get("rh_target"));
@@ -168,7 +178,11 @@ uart:
           id(profile).publish_state(t.get("profile"));
           const char* profiles[]={"PLA","PETG","TPU","ABS","ASA","PET","PP","PC","PA","PAHT-CF","PVA 80","PVA 45","Custom","Saved 1","Saved 2","Saved 3","Saved 4","Saved 5","Saved 6","Saved 7","Saved 8"};
           if(t.integer("profile")<21) id(material_select).publish_state(profiles[t.integer("profile")]);
-          const char* rotations[]={"Off","Interval","Continuous"}; if(t.integer("rotation")<3) id(rotation).publish_state(rotations[t.integer("rotation")]);
+          const char* rotations[]={"Off","Interval","Continuous"};
+          if(t.integer("rotation")<3) {
+            id(rotation).publish_state(rotations[t.integer("rotation")]);
+            id(rotation_enabled).publish_state(t.integer("rotation") != 0);
+          }
           const char* phases[]={"Idle","Warm start","Drying","Paused","Recovery","Finished"}; if(t.integer("phase")<6) id(phase).publish_state(phases[t.integer("phase")]);
           if (id(pending_id) && t.integer("ack_id")==id(pending_id)) {
             id(pending_id)=0;
@@ -187,8 +201,11 @@ script:
           if (!id(dryer_link).state || millis()-id(last_rx)>3500) {
             id(command_result).publish_state("Dryer offline"); return;
           }
-          if (id(protocol_version)!=2 && (verb=="START" || verb=="RESUME" || verb=="FAN" || verb=="ROT_SPEED" || verb=="ROT_RUNS" || verb=="PROGRAM")) {
+          if (id(protocol_version)!=2 && id(protocol_version)!=3 && (verb=="START" || verb=="RESUME" || verb=="FAN" || verb=="ROT_SPEED" || verb=="ROT_RUNS" || verb=="PROGRAM")) {
             id(command_result).publish_state("Requires dryer protocol 2"); return;
+          }
+          if (verb=="DISPLAY" && !id(display_capable)) {
+            id(command_result).publish_state("Display economy not supported by dryer firmware"); return;
           }
           if (id(pending_id) && verb!="STOP") {
             id(command_result).publish_state("Command pending"); return;
@@ -209,6 +226,8 @@ interval:
             id(ready).publish_state(false);
             id(armed).publish_state(false);
             id(protocol_version)=0;
+            id(display_capable)=false;
+            id(display_available).publish_state(false);
             id(heat_baseline)=false;
             id(dew_point).publish_state(NAN);
             id(absolute_humidity).publish_state(NAN);
@@ -361,6 +380,13 @@ sensor:
   - platform: uptime
     name: "ESP uptime"
 binary_sensor:
+  - platform: template
+    id: display_available
+    name: "Display economy available"
+    entity_category: diagnostic
+  - platform: template
+    id: display_backlight
+    name: "Display backlight active"
   - platform: template
     id: armed
     name: "Local remote start permission"
@@ -524,6 +550,37 @@ number:
     optimistic: true
     unit_of_measurement: "W"
     entity_category: config
+switch:
+  - platform: template
+    id: display_economy
+    name: "Display economy"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: send_command
+          verb: "DISPLAY"
+          arg: 1
+    turn_off_action:
+      - script.execute:
+          id: send_command
+          verb: "DISPLAY"
+          arg: 0
+  - platform: template
+    id: rotation_enabled
+    name: "Spool rotation enabled"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: send_command
+          verb: "ROTATION"
+          arg: !lambda 'return id(protocol_version)==3 ? 3 : 1;'
+    turn_off_action:
+      - script.execute:
+          id: send_command
+          verb: "ROTATION"
+          arg: 0
 select:
   - platform: template
     id: material_select

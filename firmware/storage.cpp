@@ -27,6 +27,10 @@ constexpr unsigned precisionHeatFlag = 1u << 22;
 constexpr unsigned customHoldHighBit = 1u << 23;
 constexpr unsigned fastRotationFlag = 1u << 24;
 constexpr unsigned extraSpeedShift = 25;
+constexpr unsigned remoteArmedFlag = 1u << 28;
+constexpr unsigned rotationConfiguredFlag = 1u << 29;
+constexpr unsigned preferredContinuousFlag = 1u << 30;
+constexpr unsigned displayEconomyFlag = 1u << 31;
 constexpr unsigned checkpointWords = 4;
 constexpr unsigned fullWords = 80;
 constexpr unsigned payloadAt = 5;
@@ -83,6 +87,9 @@ Payload pack(const Settings& s, const FaultHistory& faults) {
                  (speed << rotationSpeedShift) | (runs << rotationRunsShift) |
                  (s.precisionHeat ? precisionHeatFlag : 0u) |
                  (s.fastRotation ? fastRotationFlag : 0u) | (extra << extraSpeedShift) |
+                 (s.remoteArmed ? remoteArmedFlag : 0u) | rotationConfiguredFlag |
+                 (s.displayEconomy ? displayEconomyFlag : 0u) |
+                 ((s.rotation == Rotation::continuous || (s.rotation == Rotation::off && s.preferredRotation == Rotation::continuous)) ? preferredContinuousFlag : 0u) |
                  (s.customHumidityHoldMinutes / customTimeStepMinutes >= 128 ? customHoldHighBit : 0u);
     data[at] = s.lastProgram.temperature | ((s.lastProgram.minutes / customTimeStepMinutes) << 8) |
                (s.lastProgram.humidity << 16) | ((s.lastProgram.humidityHoldMinutes / customTimeStepMinutes) << 24);
@@ -119,11 +126,20 @@ Settings unpack(const Payload& data, FaultHistory& faults, bool powerOnSettings,
         if (humidityHoldSettings) item.humidityHoldMinutes = (program >> 24) * customTimeStepMinutes;
     }
     for (auto& entry : faults.entries) entry = data[at++];
+    if (!humidityHoldSettings) {
+        if (s.rotation != Rotation::off) s.preferredRotation = s.rotation;
+        s.rotation = Rotation::off;
+    }
     if (powerOnSettings) {
         const auto profiles = data[at++];
         const auto program = data[at];
         s.powerOnProfile = profiles & 0xff;
         if (humidityHoldSettings) {
+            s.remoteArmed = (profiles & remoteArmedFlag) != 0;
+            s.displayEconomy = (profiles & displayEconomyFlag) != 0;
+            s.preferredRotation = (profiles & preferredContinuousFlag) || s.rotation == Rotation::continuous ?
+                Rotation::continuous : Rotation::interval;
+            if (!(profiles & rotationConfiguredFlag)) s.rotation = Rotation::off;
             s.precisionHeat = (profiles & precisionHeatFlag) != 0;
             s.fastRotation = (profiles & fastRotationFlag) != 0;
             if (profiles & customHoldHighBit) s.customHumidityHoldMinutes += 128 * customTimeStepMinutes;
@@ -165,7 +181,7 @@ bool readLegacy(unsigned word, std::uint32_t header, std::uint32_t sequence, Sav
     auto& s = cycle.settings;
     s.profile = payload & 0xf;
     s.fahrenheit = payload & 0x10;
-    s.rotation = payload & 0x20 ? Rotation::interval : Rotation::off;
+    s.rotation = Rotation::off; // Older defaults do not constitute an explicit opt-in.
     s.lidDetection = payload & 0x40;
     // The previous switch muted startup/session sounds while faults still sounded.
     s.soundMask = payload & 0x80 ? allSounds : soundError;

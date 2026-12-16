@@ -25,7 +25,7 @@ enum class Action : unsigned {
     powerOnSettings, powerOnOff, powerOnLast, choosePowerOnProfile, filamentReminder,
     rotationOff, rotationInterval, rotationContinuous, rotationSpeed, rotationRuns, fanControl, precisionHeat,
     chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h,
-    fastRotation, nonStop, remoteArm
+    fastRotation, nonStop, remoteArm, displayEconomy
 };
 
 struct Readings {

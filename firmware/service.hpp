@@ -41,7 +41,7 @@ private:
 class ScreenIdle {
 public:
     void wake(std::uint32_t now) { lastUse_ = now; off_ = false; }
-    bool update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake);
+    bool update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake, bool economy = false);
     bool touch(std::uint32_t now, bool down);
     bool off() const { return off_; }
 
@@ -49,6 +49,7 @@ private:
     std::uint32_t lastUse_ = 0;
     bool off_ = false;
     bool keptAwake_ = false;
+    bool economy_ = false;
     bool swallowing_ = false;
     bool held_ = false;
     unsigned releases_ = 0;

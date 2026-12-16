@@ -1,6 +1,6 @@
 # ELEGOO H1 HT Custom Firmware
 
-> **MzTechnology97 fork - experimental ESPHome remote control.** Published firmware baseline: Beta 0.21-R2. R3 is local WIP, not yet qualified. Upstream releases below do not include fork modifications. Physical safety validation is pending.
+> **MzTechnology97 fork - experimental ESPHome remote control.** Published firmware baseline: Beta 0.21-R3. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
 
 **Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 remote update design](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
 

@@ -304,6 +304,8 @@ struct ScreenBuilder {
         lv_obj_set_size(control, static_cast<lv_coord_t>(r.width), static_cast<lv_coord_t>(r.height));
         lv_obj_set_pos(control, static_cast<lv_coord_t>(r.x), static_cast<lv_coord_t>(r.y));
         lv_obj_set_ext_click_area(control, 12);
+        // Sliders own their gesture; do not let an ancestor scroll steal the drag.
+        if (action == Action::manualFan) lv_obj_clear_flag(control, LV_OBJ_FLAG_SCROLL_CHAIN_HOR | LV_OBJ_FLAG_SCROLL_CHAIN_VER);
         surface(control, inactive, LV_PART_MAIN);
         surface(control, accent, LV_PART_INDICATOR);
         surface(control, ink, LV_PART_KNOB);
@@ -338,7 +340,7 @@ struct ScreenBuilder {
         row(74, "Temperature", ui.optionsEditable_ ? Action::editTemperature : Action::none, target);
         row(148, "Time", ui.optionsEditable_ && !cycle.nonStop() ? Action::editCustom : Action::none,
             cycle.nonStop() ? "Non-stop" : time);
-        row(222, "Spool rotation", ui.optionsEditable_ ? Action::rotate : Action::none,
+        row(222, "Spool rotation", (ui.optionsEditable_ || cycle.running()) ? Action::rotate : Action::none,
             rotationNames[static_cast<unsigned>(cycle.settings.rotation)]);
         const bool manual = cycle.manualFanAvailable();
         row(296, "Manual fan", manual ? Action::fanControl : Action::none, manual ? LV_SYMBOL_RIGHT : "Auto");
@@ -417,9 +419,9 @@ struct ScreenBuilder {
                                profileName(profile, cycle.settings));
         text(root, profile == powerOnLast && cycle.settings.lastProgram.profile == powerOnOff ?
              "Run a drying cycle to set the last program." :
-             profile == powerOnLast ? "Resumes an interrupted cycle or starts the last program again." :
+             profile == powerOnLast ? "Starts last program if idle; interrupted cycles resume first." :
              fixed ? summary :
-             "Choose what the dryer should do when power is switched on.",
+             "Interrupted cycles resume automatically. Choose idle startup behavior.",
              16, 247, &lv_font_montserrat_16, muted, 446);
     }
 
@@ -438,7 +440,7 @@ struct ScreenBuilder {
                cycle.nonStop());
         toggle(447, "Allow remote start", cycle.settings.uartEnabled ? Action::remoteArm : Action::none,
                context.remoteArmed);
-        text(root, "Remote start requires local permission each boot. Check spool and close lid.",
+        text(root, "Remote start permission is saved. Check spool and close lid.",
              12, 524, &lv_font_montserrat_14, muted, 346);
     }
 
@@ -722,7 +724,7 @@ struct ScreenBuilder {
         backPanel("About");
         panel(root, {14, 67, 452, 237}, card, 12);
         text(root, "ELEGOO H1 HT", 29, 92, &lv_font_montserrat_24);
-        text(root, "SPA001-MB V1.2  /  Beta 0.21-R2", 30, 128, &lv_font_montserrat_14, muted);
+        text(root, "SPA001-MB V1.2  /  Beta 0.21-R3", 30, 128, &lv_font_montserrat_14, muted);
         text(root, "Made by Lukas Hilverda", 30, 161, &lv_font_montserrat_16);
         text(root, "lukashilverda.nl", 30, 232, &lv_font_montserrat_14, muted);
         text(root, "github.com/lukashilverda/\nelegoo-h1-ht-custom-firmware", 30, 250, &lv_font_montserrat_14, muted);
@@ -761,6 +763,9 @@ struct ScreenBuilder {
             auto* label = text(field, sleepNames[i], 0, 95, &lv_font_montserrat_14, muted);
             lv_obj_align(label, LV_ALIGN_TOP_MID, static_cast<lv_coord_t>(-195 + static_cast<int>(i) * 98), 95);
         }
+        auto* economyRow = panel(root, {53, 241, 374, 50}, background);
+        root = economyRow;
+        toggle(0, "Display economy", Action::displayEconomy, cycle.settings.displayEconomy, 44);
     }
 
     void error(const char* title, const char* message, bool coolFan = false) {

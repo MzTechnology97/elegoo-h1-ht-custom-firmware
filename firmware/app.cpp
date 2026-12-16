@@ -277,7 +277,6 @@ public:
             }
         }
 
-        if (cycle_.notice() != Notice::none || !cycle_.settings.uartEnabled) remoteArmed_ = false;
         // A pending stop takes precedence over touchscreen actions in this iteration.
         remote::Command command{};
         const bool remotePending = cycle_.settings.uartEnabled && uart::takeCommand(command);
@@ -335,8 +334,9 @@ public:
                                cycle_.seconds(), cycle_.settings.durationSeconds(), cycle_.settings.humidityTarget(),
                                cycle_.settings.humidityHoldMinutes(), cycle_.settings.profile,
                                static_cast<unsigned>(cycle_.settings.rotation), static_cast<unsigned>(cycle_.notice()),
-                               remoteStartAllowed(inputs), remoteArmed_, cycle_.manualFanDuty(),
-                               cycle_.settings.rotationSpeed, cycle_.settings.rotationRuns});
+                               remoteStartAllowed(inputs), cycle_.settings.remoteArmed, cycle_.manualFanDuty(),
+                               cycle_.settings.rotationSpeed, cycle_.settings.rotationRuns,
+                               cycle_.settings.displayEconomy, backlightOn});
             if (uart::takeMessagesChanged() && page_ == Page::uartMessages) showUartMessages();
         }
         if (page_ == Page::selfTest) ui_.updateTest(test_);
@@ -346,7 +346,7 @@ public:
                                (page_ == Page::faultLog && faultPage(logReturn_)) ||
                                page_ == Page::lid || page_ == Page::waitForSensors || page_ == Page::testUnavailable ||
                                (page_ == Page::selfTest && test_.hasFailure());
-        screenIdle.update(now, sleepMinutes[cycle_.settings.displayTimeout], keepAwake);
+        screenIdle.update(now, sleepMinutes[cycle_.settings.displayTimeout], keepAwake, cycle_.settings.displayEconomy);
         applyBacklight();
     }
 
@@ -388,7 +388,7 @@ private:
         ui_.show(page_, cycle_, {&draft_, &faults_, &test_, &currentHistory_,
                                  editProfile_ < savedProfileCount && cycle_.settings.filaments[editProfile_].exists(),
                                  logOffset_, namedProfiles_, choosingPowerOn_ && page_ == Page::presets,
-                                 cycle_.settings.powerOnProfile == firstSavedProfile + editProfile_, remoteArmed_});
+                                 cycle_.settings.powerOnProfile == firstSavedProfile + editProfile_, cycle_.settings.remoteArmed});
         if (page_ == Page::uartMessages) showUartMessages();
     }
 
@@ -475,7 +475,7 @@ private:
     }
 
     bool remoteStartAllowed(const Inputs& inputs) const {
-        return remoteArmed_ && page_ == Page::home && !test_.active() && watchdogReady_ && !retrySave_ &&
+        return cycle_.settings.remoteArmed && page_ == Page::home && !test_.active() && watchdogReady_ && !retrySave_ &&
                cycle_.notice() == Notice::none && cycle_.settings.lidDetection &&
                !cycle_.settings.filamentReminder && !cycle_.nonStop() &&
                cycle_.settings.targetCelsius() <= regularTemperatureLimit &&
@@ -490,7 +490,6 @@ private:
         using remote::Result;
         using remote::Verb;
         if (command.verb == Verb::stop) {
-            remoteArmed_ = false;
             hardware::inhibitHeat();
             // Cancel diagnostics safely, but do not clear a fault or automatically resume a lid pause.
             if (test_.active()) { cancelTest(now); go(Page::diagnostics); return Result::ok; }
@@ -501,19 +500,41 @@ private:
         }
         if (test_.active() || page_ == Page::boot || page_ == Page::powerOnWait) return Result::busy;
         if (cycle_.notice() != Notice::none) return Result::unsafe;
+        if (command.verb == Verb::display) {
+            if (command.arg > 1) return Result::range;
+            if (retrySave_) return Result::busy;
+            const bool economy = command.arg != 0;
+            if (cycle_.settings.displayEconomy != economy) {
+                cycle_.settings.displayEconomy = economy;
+                checkpoint_ = true;
+                if (page_ == Page::display) go(Page::display);
+            }
+            return Result::ok;
+        }
         if (command.verb == Verb::pause) {
             if (!cycle_.running()) return Result::busy;
             dispatch(Action::pause, now, inputs);
             return Result::ok;
         }
-        if (page_ != Page::home || retrySave_) return Result::busy;
+        if ((page_ != Page::home || retrySave_) && !(command.verb == Verb::rotation && !command.arg && cycle_.running())) return Result::busy;
         if (command.verb == Verb::start || command.verb == Verb::resume) {
             const auto expected = command.verb == Verb::start ? Phase::idle : Phase::paused;
             if (cycle_.phase() != expected) return Result::busy;
-            if (!remoteArmed_ || cycle_.settings.filamentReminder) return Result::local_confirmation;
+            if (!cycle_.settings.remoteArmed || cycle_.settings.filamentReminder) return Result::local_confirmation;
             if (!remoteStartAllowed(inputs)) return Result::unsafe;
             start(now, inputs);
             return cycle_.running() ? Result::ok : Result::failed;
+        }
+        if (command.verb == Verb::rotation) {
+            if (command.arg > 3) return Result::range;
+            if (!cycle_.optionsEditable() && !cycle_.running()) return Result::busy;
+            if (command.arg && (!cycle_.settings.lidDetection || inputs.lidOpen ||
+                cycle_.settings.filamentReminder || cycle_.settings.rotationSpeed > maxRotationSpeed))
+                return Result::unsafe;
+            cycle_.settings.setRotation(command.arg == 3 ? cycle_.settings.preferredRotation : static_cast<Rotation>(command.arg));
+            hardware::publish(cycle_.outputs(now), now);
+            checkpoint_ = true;
+            return Result::ok;
         }
         if (!cycle_.optionsEditable() || cycle_.nonStop()) return Result::busy;
         auto program = cycle_.settings.program();
@@ -562,12 +583,6 @@ private:
             checkpoint_ = true;
             go(Page::home);
             return cycle_.settings.profile == arg ? Result::ok : Result::failed;
-        case Verb::rotation:
-            if (arg > static_cast<unsigned>(Rotation::continuous)) return Result::range;
-            cycle_.settings.rotation = static_cast<Rotation>(arg);
-            checkpoint_ = true;
-            go(Page::home);
-            return Result::ok;
         default: return Result::failed;
         }
         if (program.temperature < customTemperatureMin || program.temperature > regularTemperatureLimit ||
@@ -624,7 +639,7 @@ private:
         hardware::publish(cycle_.outputs(outputNow), outputNow, true);
         go(Page::home);
         if (previous.phase() == Phase::idle ||
-            (trigger == StartTrigger::powerOn && cycle_.settings.powerOnProfile != powerOnLast)) {
+            (trigger == StartTrigger::powerOn && previous.phase() != Phase::recovery && cycle_.settings.powerOnProfile != powerOnLast)) {
             currentHistory_.clear();
             chartClockSet_ = false;
             play(Sound::start, outputNow);
@@ -1006,16 +1021,20 @@ private:
             go(Page::settings);
             break;
         case Action::rotate:
-            if (cycle_.optionsEditable()) go(Page::spoolRotation);
+            if (cycle_.optionsEditable() || cycle_.running()) go(Page::spoolRotation);
             break;
         case Action::rotationOff:
         case Action::rotationContinuous:
         case Action::rotationInterval: {
-            if (!cycle_.optionsEditable() || page_ != Page::spoolRotation) break;
+            if ((!cycle_.optionsEditable() && !cycle_.running()) || page_ != Page::spoolRotation) break;
             const auto mode = action == Action::rotationOff ? Rotation::off :
                               (action == Action::rotationContinuous ? Rotation::continuous : Rotation::interval);
+            if (cycle_.running() && mode != Rotation::off &&
+                (!cycle_.settings.lidDetection || inputs.lidOpen || cycle_.settings.filamentReminder ||
+                 cycle_.settings.rotationSpeed > maxRotationSpeed)) break;
             if (mode != cycle_.settings.rotation) {
-                cycle_.settings.rotation = mode;
+                cycle_.settings.setRotation(mode);
+                hardware::publish(cycle_.outputs(now), now);
                 checkpoint_ = true;
                 go(Page::spoolRotation);
             }
@@ -1061,6 +1080,13 @@ private:
             ui_.updateVolume(cycle_.settings.volume);
             break;
         case Action::display: go(Page::display); break;
+        case Action::displayEconomy:
+            if (page_ == Page::display) {
+                cycle_.settings.displayEconomy = !cycle_.settings.displayEconomy;
+                checkpoint_ = true;
+                go(Page::display);
+            }
+            break;
         case Action::displayTimeout:
             cycle_.settings.displayTimeout = ui_.sliderValue();
             deferSave(now);
@@ -1085,8 +1111,9 @@ private:
         case Action::temperatureLimit: go(Page::temperatureLimit); break;
         case Action::remoteArm:
             if (page_ == Page::experimental && cycle_.settings.uartEnabled &&
-                (remoteArmed_ || (!cycle_.cycleExists() && cycle_.notice() == Notice::none))) {
-                remoteArmed_ = !remoteArmed_;
+                (cycle_.settings.remoteArmed || (!cycle_.cycleExists() && cycle_.notice() == Notice::none))) {
+                cycle_.settings.remoteArmed = !cycle_.settings.remoteArmed;
+                checkpoint_ = true;
                 go(Page::experimental);
             }
             break;
@@ -1181,7 +1208,6 @@ private:
     bool bootStarted_ = false;
     bool checkpoint_ = false;
     bool retrySave_ = false;
-    bool remoteArmed_ = false;
 };
 
 }  // namespace

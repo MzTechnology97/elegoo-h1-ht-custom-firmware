@@ -62,6 +62,12 @@ struct Telemetry {
         if(*end || n>UINT32_MAX) return false;
       }
     }
+    if (values.count("disp_econ") || values.count("backlight")) {
+      for (auto key : {"disp_econ","backlight"}) {
+        auto it=values.find(key);
+        if(it==values.end() || (it->second!="0" && it->second!="1")) return false;
+      }
+    }
     return true;
   }
   bool has(const char* key) const {return values.count(key)!=0;}

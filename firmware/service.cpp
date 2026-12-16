@@ -82,11 +82,17 @@ int HomeTemperature::update(std::uint32_t now, std::uint32_t sampleAt, int heate
     return displayed_;
 }
 
-bool ScreenIdle::update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake) {
-    // Start a full idle interval when the last alert is cleared.
-    if (keepAwake || keptAwake_ || !timeoutMinutes || held_) lastUse_ = now;
+bool ScreenIdle::update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake, bool economy) {
+    constexpr std::uint32_t localWakeMs = 30000;
+    const bool entered = economy && !economy_;
+    const bool left = !economy && economy_;
+    economy_ = economy;
+    // Alerts always override the economy setting. A touch gets a fresh local-use window.
+    if (keepAwake || keptAwake_ || held_ || left || (!economy && !timeoutMinutes)) lastUse_ = now;
+    else if (entered) lastUse_ = now - localWakeMs;
     keptAwake_ = keepAwake;
-    off_ = timeoutMinutes && !keepAwake && now - lastUse_ >= timeoutMinutes * 60000;
+    const auto timeout = economy ? localWakeMs : timeoutMinutes * 60000u;
+    off_ = timeout && !keepAwake && now - lastUse_ >= timeout;
     return off_;
 }
 
