@@ -1,6 +1,8 @@
 # ELEGOO H1 HT Custom Firmware
 
-> **MzTechnology97 fork — experimental ESPHome remote control (Beta 0.21-R2).** See [ESPHome setup and UART protocol](esphome/README.md). The upstream release links below do not contain the remote-control modifications. Build this branch for remote support. Physical safety validation is pending.
+> **MzTechnology97 fork - experimental ESPHome remote control.** Published firmware baseline: Beta 0.21-R2. R3 is local WIP, not yet qualified. Upstream releases below do not include fork modifications. Physical safety validation is pending.
+
+**Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 remote update design](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
 
 An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get more control over your drying cycles, create custom filament profiles, and monitor temperature and humidity directly from the built-in touchscreen.
 
