@@ -189,6 +189,7 @@ uart:
             id(rotation_enabled).publish_state(t.integer("rotation") != 0);
           }
           const char* phases[]={"Idle","Warm start","Drying","Paused","Recovery","Finished"}; if(t.integer("phase")<6) id(phase).publish_state(phases[t.integer("phase")]);
+          id(dryer_climate).on_telemetry(id(chamber).state, id(rh).state, t.get("target_C"), t.integer("phase"), t.integer("heat_on") != 0);
           if (id(pending_id) && t.integer("ack_id")==id(pending_id)) {
             id(pending_id)=0;
             const char* results[]={"No result","OK","Busy","Invalid value","Safety interlock","Local confirmation required","Failed"};
@@ -202,6 +203,22 @@ update:
     name: "Dryer firmware"
     status:
       name: "Dryer firmware status"
+climate:
+  - platform: h1ht_updater
+    id: dryer_climate
+    name: "Dryer"
+    on_control:
+      - lambda: |-
+          const auto mode = x.get_mode();
+          const auto temperature = x.get_target_temperature();
+          if (mode.has_value() && *mode == climate::CLIMATE_MODE_OFF) {
+            id(send_command).execute("STOP", 0);
+          } else if (temperature.has_value()) {
+            // A new temperature never starts heat, even when the same call also asks for it.
+            id(send_command).execute("TEMP", lroundf(*temperature));
+          } else if (mode.has_value()) {
+            id(send_command).execute(id(phase).state == "Paused" ? "RESUME" : "START", 0);
+          }
 script:
   - id: send_command
     mode: single
@@ -262,6 +279,7 @@ interval:
             id(chamber).publish_state(NAN);
             id(heater).publish_state(NAN);
             id(rh).publish_state(NAN);
+            id(dryer_climate).on_offline();
             id(fan_rpm).publish_state(NAN);
             id(fan_pwm).publish_state(NAN);
             id(remaining).publish_state(NAN);

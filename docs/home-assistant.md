@@ -60,9 +60,39 @@ A persistent Display economy switch controls the backlight policy, not heater po
 
 The GD32 already controls PD13 backlight on/off. LCD controller logic and touch remain powered; no full panel power gating or brightness PWM is implemented. No measured current saving is claimed because the LED supply path is not yet verified.
 
-## Planned native Climate entity
+## Climate entity (R4)
 
-The climate component will mirror chamber temperature, GD32 target and actual heating activity; setpoint changes must call validated program commands without starting heat. Explicit start/stop and actual state remain authoritative. Do not use a generic ESPHome thermostat to directly control the PTC. Define state mapping, availability, fault handling and synchronization tests before implementation.
+**Dryer** shows and controls the thermostat inside the dryer. ESPHome does not regulate heat, and the card changes only when telemetry shows what the dryer accepted.
+
+| Card | Dryer |
+| --- | --- |
+| Current temperature and humidity | Chamber readings; unknown while the dryer is offline |
+| Target, 45–85 °C in 5 °C steps | Program temperature. Accepted only while idle or manually paused; it never starts heat |
+| Heat | Starts the program, or resumes a manual pause. Needs Allow remote start and the usual interlocks |
+| Off | Stops the cycle |
+| Heating / Idle / Off | Heater on / cycle open with the heater off, including a pause / no cycle |
+
+A single `climate.set_temperature` call with `hvac_mode: heat` only changes the temperature. Call `climate.set_hvac_mode` separately to start. While offline the card keeps its last mode, so also show Dryer UART online. Last command result gives the reason for a refusal.
+
+Example dashboard card; check the entity IDs on your system:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: thermostat
+    entity: climate.elegoo_h1_ht_dryer
+    features:
+      - type: climate-hvac-modes
+  - type: entities
+    entities:
+      - binary_sensor.elegoo_h1_ht_dryer_uart_online
+      - select.elegoo_h1_ht_filament_profile
+      - number.elegoo_h1_ht_drying_duration
+      - sensor.elegoo_h1_ht_dryer_phase
+      - sensor.elegoo_h1_ht_remaining_time
+      - sensor.elegoo_h1_ht_last_command_result
+      - update.elegoo_h1_ht_dryer_firmware
+```
 
 ## Dryer firmware Update entity (R6)
 

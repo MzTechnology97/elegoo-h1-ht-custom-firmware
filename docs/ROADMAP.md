@@ -17,7 +17,7 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R1 | CRC UART telemetry/control, ESPHome native API, ESP32-C3 and D1 Mini | Published: e07114b, 81861b5 |
 | R2 | Protocol 2, stop priority, local permission, atomic programs, fan/rotation parameters, humidity/energy/diagnostics, common YAML | Published: 1ed8c3a |
 | R3 | Persistent permission, rotation off by default, independent switch, interrupted cycle recovery, display economy | Published; clean build, unit and emulator tests passed; physical validation pending |
-| R4 | Climate, named profile management, black box, diagnostics/energy refinements | Planned |
+| R4 | Climate, named profile management, black box, diagnostics/energy refinements | Climate implemented, software tests passed; rest planned |
 | R5 | Adaptive drying, bounded maintenance mode, scheduling and notifications | Planned |
 | R6 | GD32 firmware update over the existing UART, Home Assistant Update entity | Implemented; emulator and end-to-end software tests passed; physical validation pending |
 | R7 | PrintBuddy integration and optional advanced workflows | Planned |
@@ -66,9 +66,9 @@ Numbers are proposed milestones, not release dates. Dependencies and hardware te
 - [ ] Verify on actual board that backlight is on the 3.3 V rail and measure regulator current/temperature and transient voltage under Wi-Fi load. Do not assume disabling backlight provides sufficient current headroom.
 - [ ] Optional later optimization: validate controller-specific LCD sleep/wake and redraw, avoid unnecessary rendering while asleep without delaying safety loop. Current implementation disables LED backlight only; LCD logic/touch remain powered.
 
-## R4 — richer Home Assistant and diagnostics (planned)
+## R4 — richer Home Assistant and diagnostics (in progress)
 
-- [ ] Native Climate entity representing dryer setpoint, actual temperature and activity; no independent heating loop, no implicit start from setpoint change, explicit guarded start/stop.
+- [x] Native Climate entity (ESPHome only, no new dryer firmware needed; driven against the emulated dryer) representing dryer setpoint, actual temperature and activity; no independent heating loop, no implicit start from setpoint change, explicit guarded start/stop.
 - [ ] List/create/edit/delete named profiles over UART; stable slot IDs, bounded names, atomic updates, validated ranges, no editing active cycle unexpectedly. Optional per-material rotation preferences must never bypass global enable.
 - [ ] Firmware black box: bounded event ring, sequence/uptime/reset reason, fault snapshots, remote command outcomes, cycle start/end/recovery, deduplication. Reuse existing fault journal; budget flash endurance. Read paginated events via ESPHome.
 - [ ] Runtime counters: heater, fan, spool motor, vents; reset/recovery counts; expose diagnostics and fault notifications in HA.

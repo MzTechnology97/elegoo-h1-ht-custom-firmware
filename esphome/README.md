@@ -51,7 +51,7 @@ The PROGRAM argument is an unsigned bitfield: bits 0-3 = (temperature-45)/5; bit
 
 The ESPHome board configs share h1ht-common.yaml. Dew point and absolute humidity are calculated from valid chamber temperature and RH; these describe the air, not the moisture content of the spool. Estimated heater power and energy use the actual heater state and the reported heater-on millisecond counter. Set the "Nominal heater power for estimate" entity to a verified wattage (default 0 = unavailable). Energy is accumulated in RAM from valid consecutive telemetry, skips long gaps and resets the baseline on dryer reboot; it resets on ESP reboot, excludes electronics/fan/motor and is not metered energy. The PTC's actual power varies with temperature. There are also time-at-target, Wi-Fi RSSI, uptime, protocol version and UART diagnostics.
 
-The dryer retains autonomous safety. STOP is prioritized without acknowledging thermal/sensor faults; during a latched fault it inhibits heating and reports a safety interlock, and a lid-only pause is cancelled to prevent automatic lid resume. No network reconnect initiates a cycle. Climate, editing named profiles over UART, persistent energy history and adaptive drying are not implemented in R2.
+The dryer retains autonomous safety. STOP is prioritized without acknowledging thermal/sensor faults; during a latched fault it inhibits heating and reports a safety interlock, and a lid-only pause is cancelled to prevent automatic lid resume. No network reconnect initiates a cycle. Editing named profiles over UART, persistent energy history and adaptive drying are not implemented in R2.
 
 ## R3: rotation and interrupted cycle recovery
 
