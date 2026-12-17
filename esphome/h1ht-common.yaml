@@ -85,7 +85,7 @@ uart:
     direction: RX
     dummy_receiver: true
     after:
-      delimiter: "\n"
+      delimiter: [0x0A]  # A quoted "\n" stops Home Assistant reading the API key from the add-on.
       bytes: 640
       timeout: 750ms
     sequence:
