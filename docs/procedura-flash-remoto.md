@@ -172,12 +172,13 @@ Sempre accanto all'asciugatore, in quest'ordine:
 | Aggiornamento via Wi-Fi da R7 a R8 | Riuscito in 8 minuti e 20 secondi, senza toccare l'asciugatore; impostazioni conservate |
 | Ventola al 100% | Scende a circa 4500 giri, contro i 6750 al 97-99%. Da R9 il 100% viene inviato come 99%: durante il ciclo circa 7000 giri |
 | Target a 90 °C con ventola al 100% | 45 minuti senza errori: camera a circa 67 °C, umidità al 9,8%, riscaldatore acceso per il 26% del tempo |
+| Prese d'aria a intervalli, stesse impostazioni | 76 minuti senza errori, aperte 6 minuti ogni 30: camera in media a 68,0 °C contro 67,4 °C con le prese sempre aperte |
 | Pagina **Wi-Fi module** | Mostra rete, indirizzo e segnale |
 | Messaggi persi | Circa uno su cinque, per un errore nel D1 Mini. Corretto: la perdita ogni 5 secondi è sparita anche sull'asciugatore |
 
 ![Pagina Wi-Fi module sul display](images/wifi-module-page.jpg)
 
-Da provare: 30 minuti a riposo, prese d'aria a intervalli, mantenimento stampa, conservazione intelligente e cicli lunghi.
+Da provare: 30 minuti a riposo, mantenimento stampa, conservazione intelligente e cicli lunghi.
 
 ## Aggiornamenti successivi
 

@@ -23,7 +23,7 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R7 | No remote limits, print maintenance, smart storage, Wi-Fi status on the display | Implemented; software tests passed; first physical trial done, qualification pending |
 | R8 | Temperature and duration changes during a cycle, temperature unlock kept after a restart | Installed on a real dryer; the new functions still need a physical trial |
 | R9 | Fixed fan speed during a cycle | Works on a real dryer: about 7000 rpm at 100%, chamber about 67 °C with a 90 °C target |
-| R10 | Vents at intervals while drying | Implemented; software tests passed; physical trial pending |
+| R10 | Vents at intervals while drying | Works on a real dryer: chamber only about 0.6 °C warmer; effect on drying not measured |
 | R11 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
