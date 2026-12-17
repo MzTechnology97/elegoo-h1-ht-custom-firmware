@@ -74,25 +74,7 @@ The GD32 already controls PD13 backlight on/off. LCD controller logic and touch 
 
 A single `climate.set_temperature` call with `hvac_mode: heat` only changes the temperature. Call `climate.set_hvac_mode` separately to start. While offline the card keeps its last mode, so also show Dryer UART online. Last command result gives the reason for a refusal.
 
-Example dashboard card; check the entity IDs on your system:
-
-```yaml
-type: vertical-stack
-cards:
-  - type: thermostat
-    entity: climate.elegoo_h1_ht_dryer
-    features:
-      - type: climate-hvac-modes
-  - type: entities
-    entities:
-      - binary_sensor.elegoo_h1_ht_dryer_uart_online
-      - select.elegoo_h1_ht_filament_profile
-      - number.elegoo_h1_ht_drying_duration
-      - sensor.elegoo_h1_ht_dryer_phase
-      - sensor.elegoo_h1_ht_remaining_time
-      - sensor.elegoo_h1_ht_last_command_result
-      - update.elegoo_h1_ht_dryer_firmware
-```
+[home-assistant-card.yaml](home-assistant-card.yaml) is a complete dashboard section with Italian labels: status, temperature, humidity, actions valid in the current phase, program and history. It needs button-card from HACS; the other cards are built in. Check the entity IDs on your system.
 
 ## Dryer firmware Update entity (R6)
 
