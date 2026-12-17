@@ -1,0 +1,175 @@
+# Procedura: firmware dell'asciugatore via Wi-Fi
+
+Dettagli tecnici: [remote-firmware-update.md](remote-firmware-update.md) (in inglese).
+
+**Stato:** tutto il percorso funziona con il firmware emulato. Su un asciugatore vero non è ancora stato provato: la fase 4 serve proprio a verificarlo.
+
+## In breve
+
+- La **prima** installazione (R7) si fa per forza da microSD: il firmware originale non sa ricevere aggiornamenti dal D1 Mini.
+- Da R7 in poi si aggiorna da Home Assistant, in circa 6 minuti, senza aprire nulla.
+- La microSD resta il modo per recuperare l'asciugatore se una versione non parte. Non esiste il ritorno automatico alla versione precedente.
+
+## Cosa serve
+
+- [ ] Chiave a brugola da 2,5 mm.
+- [ ] microSD sotto i 32 GB, formattata FAT32.
+- [ ] D1 Mini già attivo in Home Assistant.
+- [ ] Multimetro, 4 fili corti con connettore femmina da 2,54 mm, 2 resistenze da 1 kΩ, condensatori da 470 µF e 100 nF.
+- [ ] Pacchetto R7: `firmware/build/r7-153502/ELEGOO_H1_HT_Beta_0.21_Remote-R7.zip`
+- [ ] Pacchetto originale ELEGOO v1.2.5, da tenere per tornare indietro: [guida ELEGOO](https://wiki.elegoo.com/en/filament-dryer/h1-ht/firmware-update-guide).
+
+Controllo facoltativo del pacchetto R7 (PowerShell):
+
+```powershell
+Get-FileHash "firmware/build/r7-153502/ELEGOO_H1_HT_Beta_0.21_Remote-R7.zip"
+```
+
+Deve dare `A147BEEC57BE63FF13578A45B192DFB5FDEB12B8C3C3A0D1AEECC5494B1486B0`.
+
+## Fase 1: prima installazione da microSD
+
+1. Sul display, in **Settings > About**, controlla che ci sia **v1.2.5**. Se è diversa, installa prima quella.
+2. Copia `ELEGOO_DryerBox.bin` dal pacchetto R7 nella cartella principale della microSD vuota. Non rinominarlo.
+3. Togli la bobina, spegni e **stacca la spina**.
+4. Appoggia l'asciugatore su un fianco, togli le quattro viti del coperchio inferiore e solleva piano la parte davanti del vassoio interno. Lo slot è in alto, dietro il display. Attento ai cavi.
+5. Inserisci la microSD con i contatti verso il display, fino al clic. Richiudi.
+6. Rimettilo in piedi e accendi. L'aggiornamento parte da solo: **non spegnere e non togliere la scheda** finché non si riavvia.
+7. In **Settings > About** deve comparire **Beta 0.21-R7**.
+
+L'installazione da microSD può cancellare impostazioni e profili: segnati prima quelli che ti servono.
+
+## Fase 2: collegamento del D1 Mini
+
+Va riaperto comunque per togliere la microSD: collega i fili in questa occasione, sempre **con la spina staccata**. Il D1 Mini prende dati e alimentazione dal connettore a 6 pin in alto a sinistra della scheda SPA001-MB V1.2.
+
+**Prima di montarlo**, aggiorna il D1 Mini da ESPHome: deve già contenere il pulsante **Reinstall dryer firmware**.
+
+### Pin del connettore
+
+Scheda vista come nella scritta "SPA001-MB V1.2", connettore in alto a sinistra:
+
+| | Sinistra | Centro | Destra |
+| --- | --- | --- | --- |
+| Fila verso il bordo | 5 = RST | 3 = CLK | 1 = DIO |
+| Fila verso il processore | 6 = GND | 4 = GND | 2 = 3V3 |
+
+La disposizione è letta dalle scritte in una foto: **confermala con il multimetro** (continuità, spina staccata) prima di collegare.
+
+- [ ] I due GND, 4 e 6, suonano tra loro. È la prova di quale sia la fila giusta.
+- [ ] Il pin 2 suona con la linguetta larga del regolatore `AMS1117-3.3`.
+- [ ] Il pin 2 **non** suona con GND.
+
+### Fili
+
+| Connettore | D1 Mini |
+| --- | --- |
+| 2 = 3V3 | **3V3** (mai 5V) |
+| 4 = GND | G |
+| 3 = CLK (trasmette) | D1 (GPIO5), con una resistenza da 1 kΩ in serie |
+| 1 = DIO (riceve) | D2 (GPIO4), con una resistenza da 1 kΩ in serie |
+| 5 = RST, 6 = GND | **liberi** |
+
+- Saldatura o connettore vicino al D1 Mini: condensatore da 470 µF (6,3 V o più) tra 3V3 e G, rispettando la polarità, più uno da 100 nF. Assorbono i picchi del Wi-Fi.
+- Le resistenze limitano la corrente se i due fili dei dati vengono scambiati.
+- Fili corti, sotto i 15 cm.
+- Isola il D1 Mini (guaina o scatolina) e fissalo lontano da riscaldatore, ventola e cavi di rete.
+
+### Regole di sicurezza
+
+- **Mai collegare la USB del D1 Mini finché è attaccato all'asciugatore.** Le due alimentazioni si scontrerebbero e la massa dell'asciugatore potrebbe non essere isolata dalla rete. Per usare la USB stacca prima il connettore.
+- Con questo montaggio l'isolatore non serve, perché il D1 Mini comunica solo via Wi-Fi e resta chiuso dentro. Serve invece se lo alimenti da un'altra fonte o lo colleghi a un computer.
+- Richiudi il coperchio prima di ridare corrente. Non toccare la scheda con la spina inserita.
+
+### I 3,3 V bastano?
+
+Probabilmente sì, ma **non è misurato**. Il D1 Mini consuma in media circa 80 mA, con picchi brevi di 300-400 mA. L'`AMS1117-3.3` è dato per circa 1 A, ma alimenta anche processore e display, e non sappiamo quanto assorbano. Se non bastassero, l'asciugatore o il D1 Mini si riavvierebbero da soli: la fase 3 lo controlla prima di usare il calore.
+
+Facoltativo: il D1 Mini può misurare da solo i 3,3 V. Aggiungi questo sotto `sensor:` nel tuo YAML, senza collegare nulla al pin A0:
+
+```yaml
+  - platform: adc
+    pin: VCC
+    name: "Tensione 3,3 V"
+    update_interval: 10s
+```
+
+La misura è indicativa e non vede i cali più brevi.
+
+## Fase 3: attivazione sul display
+
+1. **Settings > Experimental > UART**: attiva e conferma il riavvio.
+2. Nella stessa pagina controlla che **Allow remote start** sia attivo (da R7 lo è già in partenza).
+3. In Home Assistant controlla:
+   - [ ] **Dryer UART online** acceso;
+   - [ ] temperatura e umidità credibili;
+   - [ ] **Dryer firmware** con versione installata **R7**;
+   - [ ] **ESP invalid telemetry frames** che non cresce di continuo;
+   - [ ] sul display, in basso a sinistra, l'icona Wi-Fi è verde acqua. Toccala per vedere rete, indirizzo IP e segnale.
+
+Se non arriva nulla, vedi la tabella dei problemi. Poi lascia tutto acceso **30 minuti senza avviare cicli** e controlla l'alimentazione:
+
+- [ ] **ESP uptime** cresce senza mai ripartire da zero;
+- [ ] il display non si riavvia e non sfarfalla;
+- [ ] se hai aggiunto la misura, la tensione resta tra 3,2 e 3,4 V.
+
+Se uno di questi controlli fallisce non passare alla fase 4: vedi la tabella dei problemi.
+
+## Fase 4: prova dell'aggiornamento remoto
+
+Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda R7 sopra R7.
+
+Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
+
+1. Asciugatore fermo e freddo (riscaldatore sotto 50 °C).
+2. In Home Assistant, nella pagina del dispositivo Elegoo-H1-HT, premi **Reinstall dryer firmware**.
+3. **Dryer firmware status** mostra "Sending firmware to the dryer". Dura circa 6 minuti; in questa fase il firmware installato non viene toccato.
+4. Poi "Dryer is installing the firmware": lo schermo resta **spento per circa 15 secondi**. Non togliere corrente.
+5. L'asciugatore riparte e lo stato diventa "Dryer firmware updated".
+
+Controlla dopo il riavvio:
+
+- [ ] lo schermo si è davvero spento e riacceso (la versione è la stessa, quindi è la prova che ha installato);
+- [ ] **Settings > About** mostra Beta 0.21-R7;
+- [ ] UART, Allow remote start e profili sono rimasti;
+- [ ] nessun ciclo è partito e il riscaldatore è spento.
+
+Solo dopo questa prova considera affidabile l'aggiornamento remoto.
+
+## Fase 5: prova delle funzioni di R7
+
+Sempre accanto all'asciugatore, in quest'ordine:
+
+1. Un ciclo normale a 50 °C, avviato e fermato da Home Assistant.
+2. **Mantenimento stampa** per almeno un'ora: controlla che la bobina non si ammorbidisca.
+3. Un ciclo sopra 85 °C, salendo di 5 °C alla volta, senza bobina. Mai provato finora: se senti odori o vedi parti che si deformano, ferma e stacca la spina.
+4. Per ultima la **conservazione intelligente**. Scalda da sola, anche quando non ci sei: attivala solo se le prove precedenti sono andate bene. Guarda l'umidità che il sensore segna a bobina asciutta e imposta una soglia più alta.
+
+## Aggiornamenti successivi
+
+1. La nuova versione viene pubblicata su GitHub.
+2. In **ESPHome** premi **Installa** sul D1 Mini: il firmware dell'asciugatore è contenuto in quello del D1 Mini.
+3. Asciugatore fermo e freddo.
+4. In Home Assistant apri **Dryer firmware** e premi **Installa**. Compare anche nella scheda della dashboard.
+5. Aspetta "Dryer firmware updated" e controlla la versione.
+
+Nulla si installa da solo e dopo un aggiornamento non parte nessun ciclo.
+
+## Se qualcosa va storto
+
+| Cosa vedi | Cosa significa | Cosa fare |
+| --- | --- | --- |
+| Nessun dato in Home Assistant | UART spenta o fili scambiati | Controlla la fase 3, poi CLK→D1 e DIO→D2 a spina staccata. Se il D1 Mini è proprio irraggiungibile, controlla 3V3 e GND |
+| "Dryer offline, or its firmware is older than R6" | Firmware assente o collegamento perso | Controlla About e **Dryer UART online** |
+| D1 Mini o display si riavviano da soli | I 3,3 V calano durante i picchi Wi-Fi | Spegni, stacca il D1 Mini e controlla condensatore e fili. Se continua, serve un alimentatore separato con isolatore UART |
+| "Allow remote start on the dryer touchscreen first" | Manca il consenso | Fase 3, punto 2 |
+| "Dryer busy" | Ciclo aperto | Ferma il ciclo |
+| "Dryer too hot or sensor fault" | Riscaldatore sopra 50 °C o sensore guasto | Aspetta; se resta freddo, controlla gli errori sul display |
+| "stopped answering", "ended the transfer", "rejected the image" | Trasferimento fallito, **firmware intatto** | Riprova; se si ripete controlla fili e Wi-Fi |
+| Manca la corrente durante l'invio | Firmware intatto | Ricomincia |
+| Manca la corrente durante i 15 secondi | Installazione a metà | Ridai corrente: riprende da sola |
+| "No telemetry after the restart" | Non è ripartito, o si è perso il collegamento | Aspetta 2 minuti e guarda il display; se è morto, recupera da microSD |
+
+**Annullare:** premi **Stop drying** durante l'invio. Dopo l'inizio dell'installazione non si può più annullare.
+
+**Recupero da microSD:** ripeti la fase 1 con R7, oppure con il pacchetto originale v1.2.5. Copia sempre i file da capo, perché l'asciugatore può modificarli. Poi rifai la fase 3.

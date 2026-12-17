@@ -23,7 +23,9 @@ int main() {
     assert(unpackProgram(4u | (16u<<4) | (20u<<12) | (2u<<19), p));
     assert(p.temperature==65 && p.minutes==480 && p.humidity==20 && p.hold==60);
     assert(!unpackProgram(1u<<27, p));
-    assert(!unpackProgram(9u | (16u<<4), p));
+    assert(unpackProgram(11u | (16u<<4), p) && p.temperature==100);
+    assert(!unpackProgram(12u | (16u<<4), p));
+    assert(parse(frame("9,STORAGE,25").c_str(),c) && c.verb==Verb::storage && c.arg==25);
     assert(!unpackProgram(4u | (1u<<4) | (20u<<12) | (1u<<19), p));
     assert(parse(frame("4,ROT_SPEED,75").c_str(),c) && c.verb==Verb::rotation_speed);
     assert(parse(frame("5,PROGRAM,123").c_str(),c) && c.verb==Verb::program);
@@ -32,6 +34,14 @@ int main() {
     assert(parse(frame("8,INSTALL,0").c_str(),c) && c.verb==Verb::install);
 
     const auto block = [](const char* body) { auto line=frame(body); line[0]='#'; return line; };
+    const auto state = [](const char* body) { auto line=frame(body); line[0]='$'; return line; };
+    Network n{};
+    assert(parseNetwork(state("3232235777,61,1,Casa, 2").c_str(),n));
+    assert(n.ip==0xc0a80101u && n.rssi==61 && n.homeAssistant==1 && !std::strcmp(n.name,"Casa, 2"));
+    assert(parseNetwork(state("0,0,0,").c_str(),n) && !n.rssi && !*n.name);
+    assert(!parseNetwork(state("1,61,2,x").c_str(),n) && !parseNetwork(state("1,61,1").c_str(),n));
+    assert(!parseNetwork(state("1,61,1,123456789012345678901234567890123").c_str(),n));
+    assert(!parseNetwork("$1,61,1,x*0000",n));
     Data d{};
     assert(parseData(block("192,AAEC/w==").c_str(),d) && d.offset==192 && d.length==4);
     assert(d.bytes[0]==0 && d.bytes[1]==1 && d.bytes[2]==2 && d.bytes[3]==255);

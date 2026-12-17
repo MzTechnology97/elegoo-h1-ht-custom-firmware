@@ -77,6 +77,7 @@ class Board:
         self.heater_clears = 0
         self.heating = False
         self.heat_enabled_by_test = False
+        self.lid_open = False
         self.watchdog_started = False
         self.flushes = 0
         self.expected_label = None
@@ -534,7 +535,7 @@ def test_filament_profile_flow(board):
     saved = []
     for offset in range(0, 4096 - 80 * 4 + 1, 16):
         record = JOURNAL + offset
-        if board.read(record) != 0x48435435:
+        if board.read(record) != 0x48435436:
             continue
         selection = board.read(record + 5 * 4) & 0xff
         if selection == 13:
@@ -845,7 +846,7 @@ def test_manual_fan(board):
             elapsed = board.read(board.ticks) - board.home_at
             board.write(PA + 8, 2 | (LID_OPEN if 900 <= elapsed < 1020 else 0))
             if 210 <= elapsed < 370:
-                cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", 245, 285 - (elapsed - 210)))
+                cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", 245, 285 - min(elapsed - 210, 100)))
                 hit = True
             # Drag the slider knob to its minimum instead of tapping the exact edge.
             # The latter can miss the LVGL hit-test when the knob is at midrange.
@@ -853,7 +854,7 @@ def test_manual_fan(board):
                 x = 240 if elapsed < 700 else 30
                 cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", x, 155))
                 hit = True
-            for start, x, y in ((80, 40, 165), (410, 280, 282), (540, 240, 155),
+            for start, x, y in ((80, 40, 165), (410, 280, 265), (540, 240, 155),
                                 (800, 240, 155)):
                 if start <= elapsed < start + 55:
                     cpu.mem_write(cpu.reg_read(UC_ARM_REG_R1), struct.pack("<II", x, y))
@@ -1154,7 +1155,7 @@ def test_uart(board):
     assert (captures, exhaust_closed, inlet_closed) == (99, 1, 0)
     board.cpu.mem_write(telemetry_address, struct.pack("<IIBB2xIBBBx", captures, 80, 1, 0, 2, 2, 1, 0))
     board.cpu.mem_write(telemetry_address + 20, struct.pack("<IIII", 321, 55, 42, 2))
-    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII BB2x", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2, 1, 0))
+    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII BBBxII", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2, 1, 0, 1, 2, 30))
     board.call(update, started_at + 999, sample_address)
     assert not board.read(enabled) & tx_event and board.read(PA + 0x0c) & tx
     board.call(update, started_at + 1000, sample_address)
@@ -1162,7 +1163,7 @@ def test_uart(board):
     expected = (b"chamber_C:-1.2,heater_C:45.1,rh_pct:0.0,lid_open:1,fan_rpm_est:2970,fan_fg_Hz:99.0,"
                 b"fan_pwm_pct:80,heat_on:0,exhaust_closed:1,exhaust_drive:1,exhaust_fault:0,inlet_closed:0,"
                 b"inlet_drive:-1,inlet_fault:1,chamber_valid:1,heater_valid:1,rh_valid:0,"
-                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0,fw_build:{firmware_build()}".encode())
+                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0,fw_build:{firmware_build()},mode:2,precise:1,storage:30".encode())
     expected += f"*{binascii.crc_hqx(expected, 0xffff):04X}\r\n".encode()
     transmitted = exchange(wire(b"Hallo UART!\r\n"))
     decoded = bytes(sum(transmitted[start + bit + 1] << bit for bit in range(8))
@@ -1235,7 +1236,7 @@ def test_uart_toggle(board, was_enabled=False):
     start = None
     reset_requested = False
     labels = []
-    taps = [(43, 254), None, None, None, False, False, (240, 135), (384, 105), (345, 230)]
+    taps = [(43, 254), None, None, None, False, False, (240, 75), (384, 105), (345, 230)]
 
     def touch(cpu, _address, _size, _user):
         nonlocal start
@@ -1449,7 +1450,7 @@ class UpdateLink:
         return dict(field.split(b":") for field in body.split(b","))
 
 
-def running_application(board, script, armed=True):
+def running_application(board, script, armed=True, timeout=900_000_000):
     """Boot with UART enabled and let script, a generator, act once per main loop."""
     board.load_config(0, power_on=0xff, reminder=False, uart=True, armed=armed)
     board.has_real_inputs = True
@@ -1457,7 +1458,7 @@ def running_application(board, script, armed=True):
     restarts = []
 
     def read_pads(_cpu, _access, address, _size, _value, _user):
-        board.write(address, 2 | (board.read(PA + 0x0c) & (1 << 14)))
+        board.write(address, 2 | (LID_OPEN if board.lid_open else 0) | (board.read(PA + 0x0c) & (1 << 14)))
 
     def sample(cpu, _address, _size, _user):
         cpu.mem_write(cpu.reg_read(UC_ARM_REG_R2), struct.pack("<Iff", 0, 23.0, 30.0))
@@ -1487,8 +1488,8 @@ def running_application(board, script, armed=True):
     stack, reset = struct.unpack_from("<II", board.image)
     board.cpu.reg_write(UC_ARM_REG_SP, stack)
     board.booting = True
-    board.cpu.emu_start(reset, RETURN, timeout=900_000_000)
-    assert not board.heating
+    board.cpu.emu_start(reset, RETURN, timeout=timeout)
+    assert board.heat_enabled_by_test or not board.heating
     return restarts
 
 
@@ -1500,6 +1501,87 @@ def wait_reply(link, kind, timeout=3000):
             return received
         yield
     return None
+
+
+def test_remote_control(image, nm):
+    """Everything the display offers also works remotely, with the dryer's own protections in place."""
+    finished = []
+
+    def script(link):
+        def ask(verb, argument=0, code=1):
+            link.command(verb, argument)
+            status = yield from wait_reply(link, dict)
+            while int(status[b"ack_id"]) != link.identifier:
+                status = yield from wait_reply(link, dict)
+            assert int(status[b"ack_code"]) == code, (verb, argument, status)
+            return {key.decode(): value.decode() for key, value in status.items()}
+
+        status = yield from ask("TEMP", 105, code=3)
+        assert status["remote_start"] == "1"
+        status = yield from ask("TEMP", 95)
+        assert status["target_C"] == "95"
+        yield from ask("PRECISION", 1)
+        yield from ask("ROT_SPEED", 200)
+        status = yield from ask("START")
+        assert (status["phase"], status["mode"], status["precise"], status["rot_speed"]) == ("2", "0", "1", "200")
+        yield from ask("NONSTOP", 1, code=2)
+        yield from ask("TEMP", 60, code=2)
+        yield from ask("STOP")
+        # Switching maintenance on replaces the program, and a new start gives the program back.
+        yield from ask("PROFILE", 8)
+        yield from ask("NONSTOP", 1)
+        status = yield from ask("START")
+        assert (status["mode"], status["target_C"], status["remaining_s"]) == ("1", "80", "0")
+        status = yield from ask("MAINTAIN")
+        assert (status["phase"], status["mode"], status["target_C"], status["rotation"]) == ("2", "2", "65", "0")
+        status = yield from ask("TEMP", 70)
+        assert (status["phase"], status["mode"], status["target_C"]) == ("2", "2", "70")
+        yield from ask("PAUSE")
+        status = yield from ask("RESUME")
+        assert (status["phase"], status["mode"], status["target_C"]) == ("2", "2", "70")
+        status = yield from ask("START")
+        assert (status["phase"], status["mode"], status["target_C"]) == ("2", "0", "80")
+        yield from ask("STOP")
+        yield from ask("MAINTAIN", 42, code=3)
+        status = yield from ask("MAINTAIN", 90)
+        assert (status["mode"], status["target_C"]) == ("2", "90")
+        yield from ask("STOP")
+        yield from ask("STORAGE", 27, code=3)
+        status = yield from ask("STORAGE", 25)  # The emulated chamber reads 30 %RH.
+        assert (status["phase"], status["storage"]) == ("0", "25")
+        link.board.lid_open = True
+        yield from wait_reply(link, dict)
+        yield from ask("START", code=4)
+        yield from ask("MAINTAIN", code=4)
+        link.board.lid_open = False
+        yield from ask("STOP")
+        finished.append(True)
+
+    board = Board(image, nm)
+    board.heat_enabled_by_test = True
+    board.cut_heating_after = 10**9
+    assert not running_application(board, script)
+    assert finished
+
+
+def test_storage_start(image, nm):
+    """A humid chamber starts a run ten minutes after power-on without any command."""
+    started = []
+
+    def script(link):
+        link.command("STORAGE", 25)
+        while True:
+            status = yield from wait_reply(link, dict)
+            if status[b"mode"] == b"3":
+                started.append(int(status[b"ms"]))
+                assert status[b"phase"] == b"2" and status[b"target_C"] == b"50"
+                return
+
+    board = Board(image, nm)
+    board.heat_enabled_by_test = True
+    board.cut_heating_after = 10**9
+    assert not running_application(board, script, timeout=3_000_000_000)
+    assert started and 600_000 <= started[0] < 610_000, started
 
 
 def test_update_transfer(image, nm, update):
@@ -1794,6 +1876,8 @@ def main():
     update = args.image.with_suffix(".ota").read_bytes()
     test_boot_block(args.image, args.nm, update)
     print("Boot block: install, resume after five power cuts, damaged and incomplete images passed.")
+    test_remote_control(args.image, args.nm)
+    test_storage_start(args.image, args.nm)
     test_update_transfer(args.image, args.nm, update)
     print("UART update: permission, hot heater, range, abandoned sessions, damaged and repeated blocks, full transfer and install passed.")
 

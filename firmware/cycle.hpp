@@ -10,11 +10,12 @@ namespace h1::cold {
 struct Preset {
     const char* name;
     int celsius;
+    unsigned maintenance; // Keeps dry filament dry while it prints.
 };
 
 inline constexpr Preset presets[]{
-    {"PLA", 55}, {"PETG", 65}, {"TPU", 70}, {"ABS", 70}, {"ASA", 80}, {"PET", 80},
-    {"PP", 80}, {"PC", 80}, {"PA", 80}, {"PAHT-CF", 80}, {"PVA (80°C)", 80}, {"PVA (45°C)", 45},
+    {"PLA", 55, 45}, {"PETG", 65, 50}, {"TPU", 70, 50}, {"ABS", 70, 60}, {"ASA", 80, 60}, {"PET", 80, 60},
+    {"PP", 80, 55}, {"PC", 80, 65}, {"PA", 80, 65}, {"PAHT-CF", 80, 65}, {"PVA (80°C)", 80, 45}, {"PVA (45°C)", 45, 45},
 };
 inline constexpr unsigned presetCount = sizeof presets / sizeof presets[0];
 inline constexpr unsigned presetSeconds = 8 * 60 * 60;
@@ -27,6 +28,9 @@ inline constexpr unsigned customTimeMaxMinutes = 96 * 60;
 inline constexpr unsigned customTimeDefaultMinutes = presetSeconds / 60;
 
 inline constexpr unsigned regularTemperatureLimit = 85;
+inline constexpr unsigned maintenanceMax = 65; // Custom and saved programs: 15 °C below drying, 45-65 °C.
+inline constexpr unsigned storageHumidityMax = 60;
+inline constexpr unsigned storageHumidityStep = 5;
 inline constexpr unsigned savedProfileCount = 8;
 inline constexpr unsigned profileNameLength = 16;
 inline constexpr unsigned firstSavedProfile = customProfile + 1;
@@ -93,9 +97,12 @@ struct Settings {
     unsigned rotationRuns = defaultRotationRuns;
     bool precisionHeat = false;
     bool fastRotation = false;
-    bool remoteArmed = false;
+    bool remoteArmed = true; // Only matters once UART is turned on at the display.
     bool displayEconomy = false;
     Rotation preferredRotation = Rotation::interval;
+    unsigned holdCelsius = 0; // Not saved: replaces the drying target during maintenance and storage runs.
+    unsigned storageHumidity = 0; // %RH that starts a storage run; 0 is off.
+    bool storageBlocked = false; // A fault needs attention before heat may start on its own again.
     void setRotation(Rotation mode) {
         rotation = mode;
         if (mode != Rotation::off) preferredRotation = mode;
@@ -111,7 +118,9 @@ struct Settings {
     bool named() const { return profile >= firstSavedProfile; }
     const Filament& filament() const { return filaments[profile - firstSavedProfile]; }
     unsigned temperatureLimit() const { return highTemperature ? maxDryingTemperature : regularTemperatureLimit; }
-    unsigned targetCelsius() const;
+    unsigned targetCelsius() const { return holdCelsius ? holdCelsius : dryingCelsius(); }
+    unsigned dryingCelsius() const;
+    unsigned maintenanceCelsius() const;
     unsigned durationSeconds() const;
     unsigned humidityTarget() const;
     unsigned humidityHoldMinutes() const;
@@ -150,7 +159,8 @@ enum class Phase { idle, warmStart, drying, paused, recovery, finished };
 enum class Notice { none, lid, humidity, thermistor, fan, exhaust, inlet, heatTimeout, overTemperature, thermostat, storage, controller };
 enum class Completion { time, humidity, humidityTimeLimit };
 enum class StartResult { started, finished, waitingForSensors, closeLid, tooHot, unavailable };
-enum class StartTrigger { manual, powerOn, lidClosed };
+enum class StartTrigger { manual, powerOn, lidClosed, storage };
+enum class Mode : unsigned { timed, nonStop, maintenance, storage };
 
 struct Outputs {
     VentTarget vents;
@@ -186,6 +196,13 @@ public:
     unsigned elapsedSeconds() const { return static_cast<unsigned>(elapsedMs_ / 1000); }
     bool nonStop() const { return nonStop_; }
     void setNonStop(bool enabled) { if (phase_ == Phase::idle) nonStop_ = enabled; }
+    Mode mode() const {
+        if (!settings.holdCelsius) return nonStop_ ? Mode::nonStop : Mode::timed;
+        return automatic_ ? Mode::storage : Mode::maintenance;
+    }
+    // Replaces any cycle with one that holds a temperature: 0 selects the one for the material.
+    void beginHold(unsigned celsius, bool automatic);
+    bool storageDue(std::uint32_t now, const Inputs& inputs);
     Completion completion() const { return completion_; }
 
     Settings settings{};
@@ -216,6 +233,10 @@ private:
     Notice notice_ = Notice::none;
     VentTarget vents_ = VentTarget::hold;
     bool nonStop_ = false;
+    bool automatic_ = false;
+    std::uint32_t restAt_ = 0;
+    std::uint32_t restMs_ = 10 * 60 * 1000; // After power-on; longer after a cycle.
+    std::uint32_t humidAt_ = 0;
     unsigned totalSeconds_ = 0;
     std::uint64_t elapsedMs_ = 0;
     Completion completion_ = Completion::time;

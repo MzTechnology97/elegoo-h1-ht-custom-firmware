@@ -103,6 +103,7 @@ bool ScreenIdle::touch(std::uint32_t now, bool down) {
         return false;
     }
     releases_ = 0;
+    touchedAt_ = now;
     if (off_) swallowing_ = true;
     wake(now);
     return !swallowing_;

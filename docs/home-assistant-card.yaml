@@ -15,11 +15,13 @@ cards:
       - binary_sensor.elegoo_h1_ht_remote_start_ready
       - number.elegoo_h1_ht_drying_duration
       - number.elegoo_h1_ht_humidity_target
+      - number.3d_farm_elegoo_h1_ht_smart_storage_humidity
       - select.elegoo_h1_ht_filament_profile
       - select.elegoo_h1_ht_spool_rotation
       - sensor.elegoo_h1_ht_chamber_humidity
       - sensor.elegoo_h1_ht_chamber_temperature
       - sensor.elegoo_h1_ht_dryer_phase
+      - sensor.3d_farm_elegoo_h1_ht_dryer_mode
       - sensor.elegoo_h1_ht_fan_speed
       - sensor.elegoo_h1_ht_fault_code
       - sensor.elegoo_h1_ht_heater_temperature
@@ -55,6 +57,9 @@ cards:
           const phase = st('sensor.elegoo_h1_ht_dryer_phase');
           const fault = link ? sensor('fault_code') || 0 : 0;
           const left = sensor('remaining_time') || 0;
+          const mode = st('sensor.3d_farm_elegoo_h1_ht_dryer_mode');
+          const keep = mode === 'Print maintenance', store = mode === 'Smart storage';
+          const storage = v('number.3d_farm_elegoo_h1_ht_smart_storage_humidity') || 0;
           const total = (v('number.elegoo_h1_ht_drying_duration') || 0) * 60;
           const running = link && !fault && ['Warm start', 'Drying'].includes(phase);
           const open = running || (link && !fault && ['Paused', 'Recovery'].includes(phase));
@@ -69,6 +74,8 @@ cards:
           };
           const [label, accent] = !link ? ['Non collegato', 'var(--disabled-color)']
             : fault ? ['Errore ' + fault, 'var(--red-color)']
+            : running && keep ? ['Mantenimento', 'var(--teal-color)']
+            : running && store ? ['Conservazione', 'var(--teal-color)']
             : looks[phase] || [phase, 'var(--disabled-color)'];
 
           const duration = s => `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min`;
@@ -79,15 +86,19 @@ cards:
           let title = '', note = '';
           if (!link) { title = "Nessun dato dall'asciugatore"; note = 'La scheda si attiva appena risponde'; }
           else if (fault) { title = 'Serve una conferma sul display'; note = 'Il riscaldamento resta bloccato'; }
+          else if (running && keep) { title = 'Filamento mantenuto asciutto'; note = 'Resta attivo finché non lo fermi'; }
+          else if (running && store) { title = 'Umidità risalita: asciugatura automatica'; note = 'Si ferma da sola dopo circa 2 ore in temperatura'; }
+          else if (running && mode === 'Non-stop') { title = 'Essiccazione continua'; note = 'Resta attiva finché non la fermi'; }
           else if (running && left) { title = 'Mancano ' + duration(left); note = `Fine prevista ${day}alle ${clock}`; }
-          else if (phase === 'Paused') { title = 'Mancano ' + duration(left); note = 'Riprendi o ferma il ciclo'; }
-          else if (phase === 'Recovery') { title = 'Ciclo interrotto'; note = 'Conferma sul display se riprenderlo'; }
-          else if (phase === 'Finished') { title = 'Ciclo terminato'; note = 'Premi Ferma per chiudere il ciclo'; }
+          else if (phase === 'Paused') { title = left ? 'Mancano ' + duration(left) : 'In pausa'; note = 'Riprendi o ferma il ciclo'; }
+          else if (phase === 'Recovery') { title = 'Ciclo interrotto'; note = 'Riprendi o ferma il ciclo'; }
+          else if (phase === 'Finished') { title = 'Ciclo terminato'; note = storage ? `Conservazione attiva dal ${fmt(storage)}% di umidità` : 'Puoi avviarne un altro'; }
           else if (phase === 'Idle') {
-            title = `${st('select.elegoo_h1_ht_filament_profile')}, ${duration(total)}`;
+            title = `${st('select.elegoo_h1_ht_filament_profile')}, ${mode === 'Non-stop' ? 'senza limite di tempo' : duration(total)}`;
             note = b('lid_open') ? 'Chiudi il coperchio per avviare'
               : !b('local_remote_start_permission') ? 'Attiva "Allow remote start" sul display'
               : !b('remote_start_ready') ? 'Avvio non disponibile: controlla il display'
+              : storage ? `Conservazione attiva dal ${fmt(storage)}% di umidità`
               : 'Tutto pronto per avviare';
           }
           const reasons = {
@@ -192,7 +203,25 @@ cards:
     visibility:
       - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
       - {condition: state, entity: binary_sensor.elegoo_h1_ht_remote_start_ready, state: "on"}
-      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: Idle}
+      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Finished]}
+  - type: tile
+    entity: button.3d_farm_elegoo_h1_ht_start_print_maintenance
+    name: Mantenimento stampa
+    icon: mdi:printer-3d-nozzle-heat
+    color: teal
+    hide_state: true
+    grid_options: {columns: 12, rows: 1}
+    tap_action: &maintain
+      action: perform-action
+      perform_action: button.press
+      target: {entity_id: button.3d_farm_elegoo_h1_ht_start_print_maintenance}
+      confirmation:
+        text: Tenere caldo il filamento, alla temperatura del materiale, finché non lo fermi? Un ciclo in corso viene sostituito.
+    icon_tap_action: *maintain
+    visibility:
+      - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
+      - {condition: state, entity: binary_sensor.elegoo_h1_ht_local_remote_start_permission, state: "on"}
+      - {condition: state, entity: sensor.3d_farm_elegoo_h1_ht_dryer_mode, state_not: Print maintenance}
   - type: tile
     entity: button.elegoo_h1_ht_pause_drying
     name: Pausa
@@ -224,7 +253,7 @@ cards:
     icon_tap_action: *resume
     visibility:
       - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
-      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: Paused}
+      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Paused, Recovery]}
   - type: tile
     entity: button.elegoo_h1_ht_stop_drying
     name: Ferma
@@ -248,7 +277,7 @@ cards:
     icon: mdi:tune
     visibility: &editable
       - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
-      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Paused]}
+      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Paused, Finished]}
   - type: tile
     entity: select.elegoo_h1_ht_filament_profile
     name: Materiale
@@ -294,6 +323,25 @@ cards:
       - type: select-options
     grid_options: {columns: 12, rows: 2}
     visibility: *editable
+
+  - type: tile
+    entity: switch.3d_farm_elegoo_h1_ht_non_stop_drying
+    name: Senza limite di tempo
+    icon: mdi:all-inclusive
+    grid_options: {columns: 12, rows: 1}
+    visibility:
+      - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
+      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Finished]}
+  - type: tile
+    entity: number.3d_farm_elegoo_h1_ht_smart_storage_humidity
+    name: Conservazione, parte da (0 = spenta)
+    icon: mdi:archive-clock
+    features:
+      - type: numeric-input
+        style: buttons
+    grid_options: {columns: 12, rows: 2}
+    visibility:
+      - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
 
   - type: history-graph
     title: Ultime 12 ore

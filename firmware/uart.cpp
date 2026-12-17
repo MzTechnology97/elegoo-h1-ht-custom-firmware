@@ -42,7 +42,7 @@ std::uint8_t rxBytes[rxCapacity];
 volatile unsigned rxHead;
 volatile unsigned rxTail;
 volatile bool rxOverflow;
-char txLine[640];
+char txLine[704];
 remote::Command pendingCommand{};
 std::uint32_t ackId;
 unsigned invalidCommands, droppedCommands, overflowCount;
@@ -68,6 +68,9 @@ bool messagesChanged;
 std::uint32_t lastReceiveAt;
 std::uint32_t lastReportAt;
 std::uint32_t lastFanCaptures;
+remote::Network networkState{};
+std::uint32_t networkAt;
+bool networkKnown;
 
 void receiveByte(std::uint8_t value) {
     const auto next = (rxHead + 1) % rxCapacity;
@@ -202,6 +205,11 @@ void consumeInput(std::uint32_t now) {
                         if (pendingCommand.id) ++droppedCommands;
                         pendingCommand = command;
                     } else ++droppedCommands;
+                } else if (pendingMessage[0] == '$') {
+                    if (remote::parseNetwork(pendingMessage, networkState)) {
+                        networkAt = now;
+                        networkKnown = true;
+                    } else ++invalidCommands;
                 } else if (pendingMessage[0] == '#' && updater::active()) {
                     updater::receive(pendingMessage, now);
                 } else {
@@ -349,7 +357,7 @@ void update(std::uint32_t now, const Sample& sample) {
         "exhaust_closed:%u,exhaust_drive:%d,exhaust_fault:%u,inlet_closed:%u,inlet_drive:%d,inlet_fault:%u,"
         "chamber_valid:%u,heater_valid:%u,rh_valid:%u,ms:%lu,target_C:%u,phase:%u,at_temp_s:%u,heat_ticks:%lu,"
         "remaining_s:%u,duration_s:%u,rh_target:%u,hold_min:%u,profile:%u,rotation:%u,notice:%u,remote_start:%u,ack_id:%lu,ack_code:%u,"
-        "proto:3,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u,disp_econ:%u,backlight:%u,fw_build:%u",
+        "proto:3,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u,disp_econ:%u,backlight:%u,fw_build:%u,mode:%u,precise:%u,storage:%u",
         txInterrupted ? "\r\n" : "", chamber, heater, humidity, static_cast<unsigned>(sample.lidOpen),
         static_cast<unsigned long>(rpm), fanHz, outputs.fanDuty, static_cast<unsigned>(outputs.heaterOn),
         static_cast<unsigned>(outputs.vents.exhaustClosed), driveValue(outputs.exhaustDrive), outputs.vents.faultMask & 1u,
@@ -361,7 +369,8 @@ void update(std::uint32_t now, const Sample& sample) {
         static_cast<unsigned>(sample.remoteStartAllowed), static_cast<unsigned long>(ackId), static_cast<unsigned>(ackResult),
         static_cast<unsigned>(sample.remoteArmed), sample.manualFan, sample.rotationSpeed, sample.rotationRuns,
         invalidCommands, droppedCommands, overflowCount, txAbortCount,
-        static_cast<unsigned>(sample.displayEconomy), static_cast<unsigned>(sample.backlight), H1_FIRMWARE_BUILD);
+        static_cast<unsigned>(sample.displayEconomy), static_cast<unsigned>(sample.backlight), H1_FIRMWARE_BUILD,
+        sample.mode, static_cast<unsigned>(sample.precision), sample.storageHumidity);
     if (length > 0 && static_cast<unsigned>(length) + 7 < sizeof txLine) {
         const auto checksum = remote::crc(txLine + (txLine[0] == '\r' ? 2 : 0), txLine + length);
         const auto tail = lv_snprintf(txLine + length, sizeof txLine - static_cast<unsigned>(length),
@@ -379,6 +388,12 @@ bool takeCommand(remote::Command& command) {
 void acknowledge(const remote::Command& command, remote::Result result) {
     ackId = command.id;
     ackResult = result;
+}
+const remote::Network* network(std::uint32_t now) {
+    // An update takes several minutes, and the ESP sends nothing else meanwhile.
+    if (updater::active()) networkAt = now;
+    if (now - networkAt >= 15000) networkKnown = false;
+    return networkKnown ? &networkState : nullptr;
 }
 bool idle() { return !txLength && !updater::replyPending(); }
 unsigned messageCount() { return storedMessages; }

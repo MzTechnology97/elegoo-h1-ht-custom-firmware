@@ -1,5 +1,6 @@
 #pragma once
 
+#include "remote_command.hpp"
 #include "service.hpp"
 #include "lvgl.h"
 
@@ -10,6 +11,7 @@ enum class Page {
     finished, fault, lid, diagnostics, chamber, recovery, waitForSensors, storageError, controlUnavailable, tooHot, custom, experimental,
     unlock, sound, display, faultLog, selfTest, testUnavailable, graph, profileName, profileProgram, deleteProfile, temperature, profileLimit,
     temperatureLimit, uartMessages, uartRestart, powerOnSettings, powerOnWait, spoolRotation, fanControl, durationPicker,
+    maintain, storage, network,
 };
 
 enum class Action : unsigned {
@@ -25,7 +27,8 @@ enum class Action : unsigned {
     powerOnSettings, powerOnOff, powerOnLast, choosePowerOnProfile, filamentReminder,
     rotationOff, rotationInterval, rotationContinuous, rotationSpeed, rotationRuns, fanControl, precisionHeat,
     chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h,
-    fastRotation, nonStop, remoteArm, displayEconomy
+    fastRotation, nonStop, remoteArm, displayEconomy,
+    maintain, storage, storageLess, storageMore, network
 };
 
 struct Readings {
@@ -60,6 +63,7 @@ public:
     void updateTest(const SelfTest& test);
     void updateChart(const History& history, bool fahrenheit);
     void updateUartMessages(const char* messages);
+    void updateNetwork(bool enabled, const remote::Network* network);
     const char* profileNameDraft() const;
     void showMissingProfileName();
     void updateVolume(unsigned volume);
@@ -80,8 +84,11 @@ private:
     lv_obj_t* tabs_[3]{};
     Action selectedTab_ = Action::none;
     lv_obj_t* homeAction_ = nullptr;
+    lv_obj_t* wifi_ = nullptr;
+    unsigned wifiColor_ = 0;
+    lv_obj_t* networkValues_[4]{};
     bool homeHasCycle_ = false;
-    bool homeNonStop_ = false;
+    Mode homeMode_ = Mode::timed;
     bool homeFahrenheit_ = false;
     unsigned homeProfile_ = 0;
     unsigned homeTarget_ = 0;

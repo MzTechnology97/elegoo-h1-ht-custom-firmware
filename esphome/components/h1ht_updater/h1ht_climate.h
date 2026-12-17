@@ -45,7 +45,7 @@ class H1HTClimate : public climate::Climate {
                              climate::CLIMATE_SUPPORTS_CURRENT_HUMIDITY | climate::CLIMATE_SUPPORTS_ACTION);
     traits.set_supported_modes({climate::CLIMATE_MODE_OFF, climate::CLIMATE_MODE_HEAT});
     traits.set_visual_min_temperature(45);
-    traits.set_visual_max_temperature(85);
+    traits.set_visual_max_temperature(100);
     traits.set_visual_target_temperature_step(5);
     traits.set_visual_current_temperature_step(0.1f);
     return traits;

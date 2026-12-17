@@ -176,6 +176,12 @@ struct ScreenBuilder {
             bind(tab, link.action);
             lv_obj_center(text(tab, link.icon, 0, 0, &lv_font_montserrat_24, muted));
         }
+        auto* network = panel(bar, {7, 296, 60, 24}, rail);
+        bind(network, Action::network);
+        ui.wifi_ = text(network, LV_SYMBOL_WIFI, 0, 0, &lv_font_montserrat_16, muted);
+        lv_obj_center(ui.wifi_);
+        lv_obj_add_flag(network, LV_OBJ_FLAG_HIDDEN);
+        ui.wifiColor_ = 0;
     }
 
     void title(const char* name) {
@@ -226,7 +232,7 @@ struct ScreenBuilder {
 
     void home() {
         ui.homeHasCycle_ = cycle.cycleExists();
-        ui.homeNonStop_ = cycle.nonStop();
+        ui.homeMode_ = cycle.mode();
         ui.homeProfile_ = cycle.settings.profile;
         ui.homeFahrenheit_ = cycle.settings.fahrenheit;
         ui.homeTarget_ = cycle.settings.targetCelsius();
@@ -248,7 +254,8 @@ struct ScreenBuilder {
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",
                          active ? Action::none : Action::editTemperature), value);
-        const char* timeLabel = cycle.nonStop() ? "Non-stop" : cycle.settings.humidityTarget() ? "Max time" :
+        const char* timeLabel = cycle.mode() == Mode::maintenance ? "Maintenance" :
+                                cycle.mode() == Mode::storage ? "Storage run" : cycle.nonStop() ? "Non-stop" : cycle.settings.humidityTarget() ? "Max time" :
                                 active ? "Remaining time" : "Set time";
         ui.time_ = homeTile(203, 145, Icon::clock, timeLabel, edit);
         auto* filament = homeTile(10, 233, Icon::spool, "Filament", active ? Action::none : Action::presets);
@@ -345,6 +352,54 @@ struct ScreenBuilder {
             rotationNames[static_cast<unsigned>(cycle.settings.rotation)]);
         const bool manual = cycle.manualFanAvailable();
         row(296, "Manual fan", manual ? Action::fanControl : Action::none, manual ? LV_SYMBOL_RIGHT : "Auto");
+        targetTemperature(target, cycle.settings.maintenanceCelsius(), cycle.settings.fahrenheit);
+        row(370, "Print maintenance", Action::maintain, cycle.mode() == Mode::maintenance ? "On" : target);
+        if (cycle.settings.storageHumidity) lv_snprintf(time, sizeof time, "From %u%% RH", cycle.settings.storageHumidity);
+        row(444, "Smart storage", Action::storage, cycle.settings.storageHumidity ? time : "Off");
+    }
+
+    void maintenance() {
+        char target[24], message[176];
+        targetTemperature(target, cycle.settings.maintenanceCelsius(), cycle.settings.fahrenheit);
+        lv_snprintf(message, sizeof message, "Holds %s for %s until you stop it. Spool rotation turns off so the printer can pull "
+                    "filament.%s", target, profileName(cycle.settings.profile, cycle.settings),
+                    cycle.cycleExists() ? " Replaces the current cycle." : " No restart after power loss.");
+        modal("Print maintenance", message, "Start", "Cancel");
+    }
+
+    void storagePage() {
+        backPanel("Smart storage");
+        const auto humidity = cycle.settings.storageHumidity;
+        char value[24];
+        lv_snprintf(value, sizeof value, "%u%% RH", humidity);
+        auto* field = panel(root, {14, 70, 452, 92}, card, 10);
+        button({14, 20, 72, 52}, LV_SYMBOL_MINUS, Action::storageLess, false, field);
+        button({366, 20, 72, 52}, LV_SYMBOL_PLUS, Action::storageMore, false, field);
+        lv_obj_center(text(field, humidity ? value : "Off", 0, 0, &lv_font_montserrat_24, accent));
+        char target[24], message[224];
+        targetTemperature(target, cycle.settings.maintenanceCelsius(), cycle.settings.fahrenheit);
+        lv_snprintf(message, sizeof message, "When chamber humidity stays at or above this level for 5 minutes, the dryer warms "
+                    "the spool to %s for 2 hours. It then rests at least 2 hours. Keep the lid closed.", target);
+        text(root, message, 16, 178, &lv_font_montserrat_16, muted, 446);
+        if (cycle.settings.storageBlocked) {
+            text(root, "Stopped by a fault. Change the level or start a cycle to allow it again.", 16, 276,
+                 &lv_font_montserrat_14, amber, 446);
+        }
+    }
+
+    void networkPage() {
+        backPanel("Wi-Fi module");
+        constexpr const char* names[]{"Connection", "Network", "IP address", "Signal"};
+        for (int i = 0; i < 4; ++i) {
+            auto*& value = ui.networkValues_[i];
+            value = reading({14 + (i % 2) * 228, 73 + (i / 2) * 87, 224, 78}, names[i]);
+            lv_obj_set_style_text_font(value, &lv_font_montserrat_16, 0);
+            lv_obj_set_pos(value, 12, 36);
+            lv_obj_set_width(value, 204);
+            lv_label_set_long_mode(value, LV_LABEL_LONG_CLIP);
+        }
+        text(root, cycle.settings.uartEnabled ? "The ESP sends this information over UART." :
+             "UART is off. Turn it on under Settings > Experimental.", 16, 258, &lv_font_montserrat_14, muted, 446);
     }
 
     void settings() {
@@ -366,8 +421,9 @@ struct ScreenBuilder {
         row(370, "Diagnostics", Action::diagnostics, LV_SYMBOL_RIGHT);
         row(444, "Error log", Action::faultLog, LV_SYMBOL_RIGHT);
         row(518, "Experimental", Action::experimental, LV_SYMBOL_RIGHT);
-        row(592, "Factory reset", Action::reset, LV_SYMBOL_RIGHT);
-        row(666, "About", Action::about, LV_SYMBOL_RIGHT);
+        row(592, "Wi-Fi module", Action::network, LV_SYMBOL_RIGHT);
+        row(666, "Factory reset", Action::reset, LV_SYMBOL_RIGHT);
+        row(740, "About", Action::about, LV_SYMBOL_RIGHT);
     }
 
     void spoolRotation() {
@@ -631,7 +687,7 @@ struct ScreenBuilder {
             button({14, 248, 219, 58}, "Component tests", static_cast<Action>(static_cast<unsigned>(Action::testBase) + SelfTest::count));
             if (cycle.cycleExists() || (context.history && context.history->size())) button({247, 248, 219, 58}, "Drying graph", Action::graph);
         } else {
-            ui.time_ = reading({247, 160, 219, 78}, cycle.nonStop() ? "Non-stop elapsed" : "Time remaining");
+            ui.time_ = reading({247, 160, 219, 78}, cycle.settings.holdCelsius ? "Time elapsed" : cycle.nonStop() ? "Non-stop elapsed" : "Time remaining");
             if (cycle.cycleExists() || (context.history && context.history->size())) button({14, 248, 452, 46}, "Drying graph", Action::graph);
             if (cycle.nonStop()) return;
             panel(root, {14, 306, 452, 7}, card, 3);
@@ -853,7 +909,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     if (keepShell && destination == selectedTab_) {
         if (page == Page::options && optionsEditable_ == cycle.optionsEditable() &&
             optionsRunning_ == cycle.running()) return;
-        if (page == Page::home && homeHasCycle_ == cycle.cycleExists() && homeNonStop_ == cycle.nonStop() &&
+        if (page == Page::home && homeHasCycle_ == cycle.cycleExists() && homeMode_ == cycle.mode() &&
             homeProfile_ == cycle.settings.profile && homeFahrenheit_ == cycle.settings.fahrenheit &&
             homeTarget_ == cycle.settings.targetCelsius()) {
             updateHomeAction(cycle);
@@ -872,6 +928,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         screen_ = panel(nullptr, {0, 0, 480, 320}, background);
         content_ = screen_;
         selectedTab_ = Action::none;
+        wifi_ = nullptr;
         if (destination != Action::none) {
             ScreenBuilder navigation{*this, screen_, cycle};
             navigation.navigation();
@@ -886,6 +943,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     customTemperature_ = customTime_ = customHumidity_ = humiditySlider_ = nameInput_ = nameSummary_ = volumeLabel_ = nullptr;
     testPrompt_ = testYes_ = testNo_ = chart_ = chartSpan_ = nullptr;
     uartMessages_ = nullptr;
+    for (auto*& value : networkValues_) value = nullptr;
     powerOnMessage_ = nullptr;
     chartCount_ = chartInterval_ = 0;
     readingsCached_ = false;
@@ -899,6 +957,9 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     case Page::options: b.options(); break;
     case Page::spoolRotation: b.spoolRotation(); break;
     case Page::fanControl: b.fanControl(); break;
+    case Page::maintain: b.maintenance(); break;
+    case Page::storage: b.storagePage(); break;
+    case Page::network: b.networkPage(); break;
     case Page::settings: b.settings(); break;
     case Page::presets: b.filament(); break;
     case Page::start: b.startWarning(); break;
@@ -925,7 +986,8 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
         b.modal("Factory reset", "Restore default options and clear the saved cycle?", "Reset", "Cancel");
         break;
     case Page::stop:
-        b.modal("Stop cycle?", cycle.nonStop() ? "Non-stop drying will turn off." : "The remaining time will be cleared.",
+        b.modal("Stop cycle?", cycle.settings.holdCelsius ? "The filament will no longer be kept warm." :
+                cycle.nonStop() ? "Non-stop drying will turn off." : "The remaining time will be cleared.",
                 "Stop", "Cancel");
         break;
     case Page::finished: {
@@ -1050,6 +1112,33 @@ void Ui::updateUartMessages(const char* messages) {
     replace(uartMessages_, messages);
     lv_obj_update_layout(list);
     if (atBottom) lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + lv_obj_get_scroll_bottom(list), LV_ANIM_OFF);
+}
+
+void Ui::updateNetwork(bool enabled, const remote::Network* network) {
+    const bool connected = network && network->rssi;
+    if (wifi_) {
+        const auto color = !enabled ? rail : !connected ? 0xff827cu :
+                           network->homeAssistant && network->rssi <= 75 ? accent : amber;
+        if (wifiColor_ != color) {
+            wifiColor_ = color;
+            lv_obj_set_style_text_color(wifi_, lv_color_hex(color), 0);
+            if (enabled) lv_obj_clear_flag(lv_obj_get_parent(wifi_), LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(lv_obj_get_parent(wifi_), LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (!networkValues_[0]) return;
+    char value[24];
+    replace(networkValues_[0], !network ? "No ESP" : !connected ? "No Wi-Fi" : network->homeAssistant ? "Home Assistant" : "Wi-Fi only");
+    replace(networkValues_[1], connected ? network->name : "--");
+    const auto ip = connected ? network->ip : 0;
+    lv_snprintf(value, sizeof value, "%u.%u.%u.%u", static_cast<unsigned>(ip >> 24), static_cast<unsigned>((ip >> 16) & 255),
+                static_cast<unsigned>((ip >> 8) & 255), static_cast<unsigned>(ip & 255));
+    replace(networkValues_[2], ip ? value : "--");
+    if (connected) {
+        const auto weak = static_cast<unsigned>(network->rssi);
+        lv_snprintf(value, sizeof value, "-%u dBm %s", weak, weak <= 65 ? "Good" : weak <= 75 ? "Fair" : "Weak");
+    }
+    replace(networkValues_[3], connected ? value : "--");
 }
 
 void Ui::updateCustom(const Filament& draft, bool fahrenheit) {

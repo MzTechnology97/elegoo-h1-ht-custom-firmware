@@ -16,7 +16,7 @@ api:
         hold_minutes: int
       then:
         - lambda: |-
-            if (temperature < 45 || temperature > 85 || (temperature-45)%5 ||
+            if (temperature < 45 || temperature > 100 || (temperature-45)%5 ||
                 minutes < 30 || minutes > 5760 || minutes%30 ||
                 humidity < 0 || humidity > 99 || hold_minutes < 0 || hold_minutes%30 ||
                 (hold_minutes && (!humidity || hold_minutes >= minutes))) {
@@ -24,6 +24,16 @@ api:
             }
             int packed = ((temperature-45)/5) | ((minutes/30)<<4) | (humidity<<12) | ((hold_minutes/30)<<19);
             id(send_command).execute("PROGRAM", packed);
+    # 0 selects the temperature for the current material.
+    - action: start_print_maintenance
+      variables:
+        temperature: int
+      then:
+        - lambda: |-
+            if (temperature && (temperature < 45 || temperature > 100 || temperature%5)) {
+              id(command_result).publish_state("Invalid program"); return;
+            }
+            id(send_command).execute("MAINTAIN", temperature);
 ota:
   - platform: esphome
     password: ${ota_password}
@@ -86,7 +96,7 @@ uart:
     dummy_receiver: true
     after:
       delimiter: [0x0A]  # A quoted "\n" stops Home Assistant reading the API key from the add-on.
-      bytes: 640
+      bytes: 704
       timeout: 750ms
     sequence:
       - lambda: |-
@@ -189,6 +199,13 @@ uart:
             id(rotation_enabled).publish_state(t.integer("rotation") != 0);
           }
           const char* phases[]={"Idle","Warm start","Drying","Paused","Recovery","Finished"}; if(t.integer("phase")<6) id(phase).publish_state(phases[t.integer("phase")]);
+          if (t.has("mode") && t.has("precise") && t.has("storage")) {
+            const char* modes[]={"Timed","Non-stop","Print maintenance","Smart storage"};
+            if(t.integer("mode")<4) id(dryer_mode).publish_state(modes[t.integer("mode")]);
+            id(non_stop).publish_state(t.integer("mode")==1);
+            id(precision).publish_state(t.integer("precise")!=0);
+            id(storage_humidity).publish_state(t.get("storage"));
+          } else id(dryer_mode).publish_state("Unknown");
           id(dryer_climate).on_telemetry(id(chamber).state, id(rh).state, t.get("target_C"), t.integer("phase"), t.integer("heat_on") != 0);
           if (id(pending_id) && t.integer("ack_id")==id(pending_id)) {
             id(pending_id)=0;
@@ -217,7 +234,7 @@ climate:
             // A new temperature never starts heat, even when the same call also asks for it.
             id(send_command).execute("TEMP", lroundf(*temperature));
           } else if (mode.has_value()) {
-            id(send_command).execute(id(phase).state == "Paused" ? "RESUME" : "START", 0);
+            id(send_command).execute(id(phase).state == "Paused" || id(phase).state == "Recovery" ? "RESUME" : "START", 0);
           }
 script:
   - id: send_command
@@ -239,6 +256,9 @@ script:
           }
           if (verb=="DISPLAY" && !id(display_capable)) {
             id(command_result).publish_state("Display economy not supported by dryer firmware"); return;
+          }
+          if (id(dryer_mode).state=="Unknown" && (verb=="NONSTOP" || verb=="PRECISION" || verb=="MAINTAIN" || verb=="STORAGE")) {
+            id(command_result).publish_state("Requires dryer firmware R7"); return;
           }
           if (id(pending_id) && verb!="STOP") {
             id(command_result).publish_state("Command pending"); return;
@@ -276,6 +296,7 @@ interval:
             id(rx_over).publish_state(NAN);
             id(tx_abort).publish_state(NAN);
             id(phase).publish_state("Offline");
+            id(dryer_mode).publish_state("Offline");
             id(chamber).publish_state(NAN);
             id(heater).publish_state(NAN);
             id(rh).publish_state(NAN);
@@ -291,6 +312,30 @@ interval:
             id(pending_id)=0;
             id(command_result).publish_state("Timeout; outcome unknown");
           }
+  # The dryer display shows this. The dryer takes it without a reply.
+  - interval: 5s
+    then:
+      - lambda: |-
+          if (!id(dryer_link).state || id(dryer_firmware).busy()) return;
+          const bool wifi = wifi::global_wifi_component->is_connected();
+          uint32_t ip = 0;
+          int rssi = 0;
+          if (wifi) {
+            for (auto &address : wifi::global_wifi_component->wifi_sta_ip_addresses())
+              if (address.is_ip4()) {
+                char text[network::IP_ADDRESS_BUFFER_SIZE];
+                address.str_to(text);
+                unsigned a = 0, b = 0, c = 0, d = 0;
+                if (sscanf(text, "%u.%u.%u.%u", &a, &b, &c, &d) == 4) ip = (a << 24) | (b << 16) | (c << 8) | d;
+                break;
+              }
+            rssi = -wifi::global_wifi_component->wifi_rssi();
+            rssi = rssi < 1 ? 1 : rssi > 127 ? 127 : rssi;
+          }
+          char name[wifi::SSID_BUFFER_SIZE] = "";
+          if (wifi) wifi::global_wifi_component->wifi_ssid_to(name);
+          const auto frame = h1ht::network_frame(ip, rssi, api::global_api_server->is_connected(), name);
+          id(dryer_uart).write_array(reinterpret_cast<const uint8_t*>(frame.data()), frame.size());
 sensor:
   - platform: template
     id: chamber
@@ -462,6 +507,10 @@ text_sensor:
     name: "Dryer phase"
     update_interval: never
   - platform: template
+    id: dryer_mode
+    name: "Dryer mode"
+    update_interval: never
+  - platform: template
     id: command_result
     name: "Last command result"
     update_interval: never
@@ -470,7 +519,7 @@ number:
     id: target
     name: "Target temperature"
     min_value: 45
-    max_value: 85
+    max_value: 100
     step: 5
     optimistic: false
     update_interval: never
@@ -553,7 +602,7 @@ number:
     id: rotation_speed
     name: "Rotation speed"
     min_value: 50
-    max_value: 100
+    max_value: 200
     step: 25
     optimistic: false
     update_interval: never
@@ -562,6 +611,21 @@ number:
       - script.execute:
           id: send_command
           verb: "ROT_SPEED"
+          arg: !lambda 'return static_cast<int>(x);'
+  # The dryer starts warming the spool by itself while chamber humidity stays at or above this level. 0 is off.
+  - platform: template
+    id: storage_humidity
+    name: "Smart storage humidity"
+    min_value: 0
+    max_value: 60
+    step: 5
+    optimistic: false
+    update_interval: never
+    unit_of_measurement: "%"
+    set_action:
+      - script.execute:
+          id: send_command
+          verb: "STORAGE"
           arg: !lambda 'return static_cast<int>(x);'
   - platform: template
     id: rotation_runs
@@ -588,6 +652,36 @@ number:
     unit_of_measurement: "W"
     entity_category: config
 switch:
+  - platform: template
+    id: non_stop
+    name: "Non-stop drying"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: send_command
+          verb: "NONSTOP"
+          arg: 1
+    turn_off_action:
+      - script.execute:
+          id: send_command
+          verb: "NONSTOP"
+          arg: 0
+  - platform: template
+    id: precision
+    name: "Precision thermostat"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: send_command
+          verb: "PRECISION"
+          arg: 1
+    turn_off_action:
+      - script.execute:
+          id: send_command
+          verb: "PRECISION"
+          arg: 0
   - platform: template
     id: display_economy
     name: "Display economy"
@@ -645,12 +739,28 @@ select:
           verb: "ROTATION"
           arg: !lambda 'return x == "Off" ? 0 : (x == "Interval" ? 1 : 2);'
 button:
+  # Home Assistant offers only newer builds; this sends the bundled one again to test or repair the update path.
+  - platform: template
+    id: reinstall_dryer
+    name: "Reinstall dryer firmware"
+    entity_category: config
+    on_press:
+      - update.perform:
+          id: dryer_firmware
+          force_update: true
   - platform: template
     name: "Start drying"
     on_press:
       - script.execute:
           id: send_command
           verb: "START"
+          arg: 0
+  - platform: template
+    name: "Start print maintenance"
+    on_press:
+      - script.execute:
+          id: send_command
+          verb: "MAINTAIN"
           arg: 0
   - platform: template
     name: "Pause drying"

@@ -18,9 +18,10 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R2 | Protocol 2, stop priority, local permission, atomic programs, fan/rotation parameters, humidity/energy/diagnostics, common YAML | Published: 1ed8c3a |
 | R3 | Persistent permission, rotation off by default, independent switch, interrupted cycle recovery, display economy | Published; clean build, unit and emulator tests passed; physical validation pending |
 | R4 | Climate, named profile management, black box, diagnostics/energy refinements | Climate implemented, software tests passed; rest planned |
-| R5 | Adaptive drying, bounded maintenance mode, scheduling and notifications | Planned |
+| R5 | Adaptive drying, scheduling and notifications | Planned |
 | R6 | GD32 firmware update over the existing UART, Home Assistant Update entity | Implemented; emulator and end-to-end software tests passed; physical validation pending |
-| R7 | PrintBuddy integration and optional advanced workflows | Planned |
+| R7 | No remote limits, print maintenance, smart storage, Wi-Fi status on the display | Implemented, software tests only |
+| R8 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 
@@ -78,7 +79,7 @@ Numbers are proposed milestones, not release dates. Dependencies and hardware te
 ## R5 — drying modes (planned)
 
 - [ ] Adaptive drying: use RH/absolute humidity/dew-point trends and temperature qualification, minimum and maximum material-specific exposure, sensor validity, ventilation state; air readings are not direct spool moisture measurement.
-- [ ] Bounded maintenance mode: lower temperature, humidity hysteresis, maximum on-time/total duration, safe lid/sensor/fan behavior, explicit opt-in; no indefinite experimental heating.
+- [x] Maintenance mode: implemented in R7 as print maintenance and smart storage.
 - [ ] HA notifications and scheduled/preheat workflows with local authorization; no start on mere reconnection. Validate separately before enabling unattended automation.
 
 ## R6 — GD32 update over Wi-Fi (implemented, experimental)
@@ -92,9 +93,21 @@ See [remote update](remote-firmware-update.md) and [Home Assistant integration](
 - [x] R6.5 fault injection in emulation: power cuts while unpacking, corrupt and incomplete images, lost and damaged blocks, abandoned transfer.
 - [x] Board YAML files load the shared configuration from GitHub, so Home Assistant needs one file. They no longer fail to compile on current ESPHome versions (the local `rh` value hid the `rh` sensor).
 - [x] UI tests adapted to the R3 rotation defaults; they had failed since R3.
+- [x] **Reinstall dryer firmware** button, to test or repair the update path without a newer build.
 - [ ] R6.6 supervised hardware qualification: see the list in the update document. Never auto-install or auto-start heat after update.
 
-## R7 — PrintBuddy (planned)
+## R7 — full remote control and storage (implemented, experimental)
+
+Behavior: [Home Assistant integration](home-assistant.md#r7-no-remote-limits-print-maintenance-and-smart-storage).
+
+- [x] Every display function available remotely, up to 100 °C; physical protections and local fault acknowledgement kept.
+- [x] Print maintenance by material, until stopped.
+- [x] Smart storage: automatic bounded runs when chamber humidity rises.
+- [x] Display pages for both, Wi-Fi icon and Wi-Fi module page.
+- [x] Unit, display and emulator tests; real ESPHome configuration driven against the emulated dryer.
+- [ ] Supervised trials on the appliance: above 85 °C, long maintenance, storage thresholds and real humidity readings.
+
+## R8 — PrintBuddy (planned)
 
 - [ ] Expose stable dryer state to PrintBuddy, map materials and readiness, notifications, user-approved programs.
 - [ ] Optional local integration/API; keep GD32 safety autonomous and avoid creating a second source of truth for control.

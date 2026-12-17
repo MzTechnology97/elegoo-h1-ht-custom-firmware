@@ -8,7 +8,8 @@ constexpr std::uint32_t oldSignature = 0x48435431;
 constexpr std::uint32_t extendedSignature = 0x48435432;
 constexpr std::uint32_t prePowerOnConfigSignature = 0x48435433;
 constexpr std::uint32_t previousConfigSignature = 0x48435434;
-constexpr std::uint32_t configSignature = 0x48435435;
+constexpr std::uint32_t preStorageConfigSignature = 0x48435435;
+constexpr std::uint32_t configSignature = 0x48435436;
 constexpr std::uint32_t checkpointSignature = 0x48434333;
 constexpr std::uint32_t erased = 0xffffffffu;
 // Flagged totals encode measured seconds for ordinary, unextended profiles.
@@ -35,7 +36,9 @@ constexpr unsigned checkpointWords = 4;
 constexpr unsigned fullWords = 80;
 constexpr unsigned payloadAt = 5;
 constexpr unsigned prePowerOnConfigWords = 2 + savedProfileCount * 5 + FaultHistory::capacity;
-constexpr unsigned configWords = prePowerOnConfigWords + 2;
+constexpr unsigned preStorageConfigWords = prePowerOnConfigWords + 2;
+constexpr unsigned configWords = preStorageConfigWords + 1; // This uses the last free word.
+constexpr unsigned storageBlockedFlag = 1u << 7;
 using Payload = std::array<std::uint32_t, configWords>;
 static_assert(payloadAt + configWords <= fullWords && fullWords % checkpointWords == 0);
 
@@ -91,8 +94,9 @@ Payload pack(const Settings& s, const FaultHistory& faults) {
                  (s.displayEconomy ? displayEconomyFlag : 0u) |
                  ((s.rotation == Rotation::continuous || (s.rotation == Rotation::off && s.preferredRotation == Rotation::continuous)) ? preferredContinuousFlag : 0u) |
                  (s.customHumidityHoldMinutes / customTimeStepMinutes >= 128 ? customHoldHighBit : 0u);
-    data[at] = s.lastProgram.temperature | ((s.lastProgram.minutes / customTimeStepMinutes) << 8) |
+    data[at++] = s.lastProgram.temperature | ((s.lastProgram.minutes / customTimeStepMinutes) << 8) |
                (s.lastProgram.humidity << 16) | ((s.lastProgram.humidityHoldMinutes / customTimeStepMinutes) << 24);
+    data[at] = s.storageHumidity | (s.storageBlocked ? storageBlockedFlag : 0u);
     return data;
 }
 
@@ -132,7 +136,7 @@ Settings unpack(const Payload& data, FaultHistory& faults, bool powerOnSettings,
     }
     if (powerOnSettings) {
         const auto profiles = data[at++];
-        const auto program = data[at];
+        const auto program = data[at++];
         s.powerOnProfile = profiles & 0xff;
         if (humidityHoldSettings) {
             s.remoteArmed = (profiles & remoteArmedFlag) != 0;
@@ -152,6 +156,8 @@ Settings unpack(const Payload& data, FaultHistory& faults, bool powerOnSettings,
         s.lastProgram = {program & 0xff, ((program >> 8) & 0xff) * customTimeStepMinutes,
                          (program >> 16) & 0xff, humidityHoldSettings ? (program >> 24) * customTimeStepMinutes : 0,
                          (profiles >> 8) & 0xff};
+        s.storageHumidity = data[at] & 0x7f; // Zero in older records.
+        s.storageBlocked = (data[at] & storageBlockedFlag) != 0;
     }
     return s;
 }
@@ -259,8 +265,9 @@ SavedCycle Journal::load() {
                 }
                 continue;
             }
-            const bool currentConfig = header == configSignature;
-            const bool powerOnSettings = currentConfig || header == previousConfigSignature;
+            const bool storageSettings = header == configSignature;
+            const bool humidityHoldSettings = storageSettings || header == preStorageConfigSignature;
+            const bool powerOnSettings = humidityHoldSettings || header == previousConfigSignature;
             const bool fullConfig = powerOnSettings || header == prePowerOnConfigSignature;
             if (header != oldSignature && header != extendedSignature && !fullConfig) continue;
             const auto sequence = read(word + 1);
@@ -270,12 +277,12 @@ SavedCycle Journal::load() {
             if (fullConfig) {
                 if (word + fullWords > end) continue;
                 Payload data{};
-                const auto words = powerOnSettings ? configWords : prePowerOnConfigWords;
+                const auto words = storageSettings ? configWords : powerOnSettings ? preStorageConfigWords : prePowerOnConfigWords;
                 for (unsigned i = 0; i < words; ++i) data[i] = read(word + payloadAt + i);
                 cycle.seconds = read(word + 2);
                 const auto stored = read(word + 3);
                 if (read(word + 4) != fullCrc(sequence, cycle.seconds, stored, data, words)) continue;
-                cycle.settings = unpack(data, events, powerOnSettings, currentConfig);
+                cycle.settings = unpack(data, events, powerOnSettings, humidityHoldSettings);
                 if (!cycle.settings.valid()) continue;
                 readTotal(cycle, stored);
                 if (!validTimes(cycle)) continue;
@@ -292,7 +299,7 @@ SavedCycle Journal::load() {
                 fullAt_ = word;
                 sequence_ = sequence;
                 found_ = true;
-                haveConfiguration_ = currentConfig;
+                haveConfiguration_ = storageSettings;
                 result = cycle;
                 faults_ = events;
             }

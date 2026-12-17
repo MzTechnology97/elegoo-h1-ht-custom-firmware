@@ -14,6 +14,11 @@ constexpr int heatTimeoutMarginTenths = 50;
 constexpr unsigned chamberQualificationMs = 5 * 60 * 1000;
 constexpr unsigned maxObservationGapMs = 300; // Same maximum gap as the output lease.
 constexpr int humidityToleranceTenths = 20;
+constexpr unsigned storageDebounceMs = 5 * 60 * 1000;
+// Warm air reads low humidity, so the chamber must cool before the next decision.
+constexpr unsigned storageRestMs = 2 * 60 * 60 * 1000;
+constexpr unsigned storageRunMs = 2 * 60 * 60 * 1000; // At temperature.
+constexpr unsigned storageCapMs = 4 * 60 * 60 * 1000;
 
 bool validProgram(unsigned temperature, unsigned minutes, unsigned humidity, unsigned humidityHoldMinutes) {
     return temperature >= customTemperatureMin && temperature <= maxDryingTemperature &&
@@ -28,11 +33,18 @@ bool Filament::valid() const {
     return name[profileNameLength] == 0 && validProgram(temperature, minutes, humidity, humidityHoldMinutes);
 }
 
-unsigned Settings::targetCelsius() const {
+unsigned Settings::dryingCelsius() const {
     auto requested = customTemperature;
     if (named()) requested = filament().temperature;
     else if (!custom()) requested = static_cast<unsigned>(presets[profile].celsius);
     return requested > temperatureLimit() ? temperatureLimit() : requested;
+}
+
+unsigned Settings::maintenanceCelsius() const {
+    if (profile < presetCount) return presets[profile].maintenance;
+    const auto drying = dryingCelsius();
+    if (drying < customTemperatureMin + 15) return customTemperatureMin;
+    return drying - 15 > maintenanceMax ? maintenanceMax : drying - 15;
 }
 
 unsigned Settings::durationSeconds() const {
@@ -51,7 +63,7 @@ unsigned Settings::humidityHoldMinutes() const {
 }
 
 DryingProgram Settings::program() const {
-    return {targetCelsius(), durationSeconds() / 60, humidityTarget(), humidityHoldMinutes(), profile};
+    return {dryingCelsius(), durationSeconds() / 60, humidityTarget(), humidityHoldMinutes(), profile};
 }
 
 bool Settings::hasProfile(unsigned index) const {
@@ -77,6 +89,7 @@ bool Settings::valid() const {
     if (rotationSpeed < minRotationSpeed || rotationSpeed > rotationLimit() ||
         (rotationSpeed - minRotationSpeed) % rotationSpeedStep ||
         !rotationRuns || rotationRuns > maxRotationRuns) return false;
+    if (storageHumidity > storageHumidityMax || storageHumidity % storageHumidityStep) return false;
     if (powerOnProfile != powerOnOff && powerOnProfile != powerOnLast &&
         (powerOnProfile == customProfile || !hasProfile(powerOnProfile))) return false;
     if (lastProgram.profile != powerOnOff &&
@@ -113,14 +126,14 @@ unsigned Cycle::seconds() const {
 SavedCycle Cycle::snapshot() const {
     // Non-stop runs require a fresh manual start after power loss, even with auto-start enabled.
     const unsigned remaining = cycleExists() && notice_ != Notice::thermostat ? seconds() : 0;
-    const bool blockRestart = powerOnBlocked_ || (nonStop_ && cycleExists()) ||
+    const bool blockRestart = powerOnBlocked_ || (nonStop_ && !automatic_ && cycleExists()) ||
                               (phase_ == Phase::paused && !waitingForLid());
     return {settings, remaining, remaining ? totalSeconds_ : 0u, remaining ? effectiveSeconds() : 0u, blockRestart};
 }
 
 void Cycle::adjustPausedProgram(const DryingProgram& previous) {
     if (phase_ != Phase::paused) return;
-    if (settings.targetCelsius() != previous.temperature) effectiveMs_ = 0;
+    if (settings.dryingCelsius() != previous.temperature) effectiveMs_ = 0;
     if (nonStop_) return;
 
     const unsigned duration = settings.durationSeconds();
@@ -132,6 +145,7 @@ void Cycle::selectProfile(unsigned profile) {
     if (!optionsEditable() || !settings.hasProfile(profile) || settings.profile == profile) return;
     const auto previous = settings.program();
     settings.profile = profile;
+    if (settings.holdCelsius) settings.holdCelsius = settings.maintenanceCelsius();
     adjustPausedProgram(previous);
 }
 
@@ -222,7 +236,7 @@ StartResult Cycle::start(std::uint32_t now, const Inputs& inputs, StartTrigger t
         elapsedMs_ = effectiveMs_ = 0;
     }
     if (!nonStop_) settings.lastProgram = settings.program();
-    powerOnBlocked_ = false;
+    powerOnBlocked_ = settings.storageBlocked = false;
     const int target = static_cast<int>(settings.targetCelsius()) * 10;
     const bool warm = inputs.filteredChamberTenths >= target || inputs.thermistorTenths >= target;
     phase_ = warm ? Phase::warmStart : Phase::drying;
@@ -261,7 +275,7 @@ void Cycle::thermostatFault(std::uint32_t now) {
 void Cycle::suspend(std::uint32_t now, Notice reason) {
     phase_ = Phase::paused;
     notice_ = reason;
-    if (reason != Notice::none && reason != Notice::lid) powerOnBlocked_ = true;
+    if (reason != Notice::none && reason != Notice::lid) powerOnBlocked_ = settings.storageBlocked = true;
     pendingVentClose_ = reason == Notice::none;
     if (!pendingVentClose_) vents_ = VentTarget::closed;
     pausedAt_ = now;
@@ -274,7 +288,8 @@ void Cycle::pause(std::uint32_t now) {
 
 void Cycle::stop() {
     elapsedMs_ = effectiveMs_ = 0;
-    nonStop_ = false;
+    nonStop_ = automatic_ = false;
+    settings.holdCelsius = 0;
     settings.setRotation(Rotation::off);
     phase_ = Phase::idle;
     notice_ = Notice::none;
@@ -283,7 +298,32 @@ void Cycle::stop() {
     manualFan_ = 0;
 }
 
+void Cycle::beginHold(unsigned celsius, bool automatic) {
+    stop(); // Also stops rotation: the spool may be feeding a printer.
+    nonStop_ = true;
+    automatic_ = automatic;
+    settings.holdCelsius = celsius ? celsius : settings.maintenanceCelsius();
+    if (settings.holdCelsius > regularTemperatureLimit) settings.setHighTemperature(true);
+}
+
+bool Cycle::storageDue(std::uint32_t now, const Inputs& inputs) {
+    if (cycleExists()) {
+        restAt_ = now;
+        restMs_ = storageRestMs;
+    }
+    if (cycleExists() || !settings.storageHumidity || settings.storageBlocked || manualFan_ || inputs.lidOpen ||
+        !inputs.chamberValid || !inputs.thermistorValid || inputs.overTemperature || inputs.ventFaults ||
+        inputs.humidityTenths < static_cast<int>(settings.storageHumidity) * 10) {
+        humidAt_ = now;
+        return false;
+    }
+    if (now - restAt_ < restMs_ || now - humidAt_ < storageDebounceMs) return false;
+    humidAt_ = now; // A start that fails is retried after the next debounce.
+    return true;
+}
+
 void Cycle::acknowledge() {
+    settings.storageBlocked = false;
     notice_ = Notice::none;
     if (phase_ == Phase::finished) stop();
 }
@@ -367,6 +407,10 @@ void Cycle::update(std::uint32_t now, const Inputs& inputs) {
     const auto rotationElapsed = now - rotationAt_;
     if (rotationElapsed >= rotationWindowMs) rotationAt_ = now - rotationElapsed % rotationWindowMs;
     trackExposure(elapsed, inputs, target);
+    if (automatic_ && (effectiveMs_ >= storageRunMs || elapsedMs_ >= storageCapMs)) {
+        stop();
+        return;
+    }
 
     if (phase_ == Phase::warmStart && !chamberAtTarget && inputs.thermistorTenths < target) {
         phase_ = Phase::drying;

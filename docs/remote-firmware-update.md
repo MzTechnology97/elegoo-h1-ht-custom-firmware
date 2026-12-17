@@ -4,14 +4,17 @@ Since R6 the ESP updates the dryer firmware through the UART wiring it already u
 
 ## Use
 
-1. Install the R6 package once from microSD. Older firmware cannot receive updates over UART, and the microSD package remains the recovery route.
+Step-by-step checklist in Italian: [procedura-flash-remoto.md](procedura-flash-remoto.md).
+
+1. Install the R6 or later package once from microSD. Older firmware cannot receive updates over UART, and the microSD package remains the recovery route.
 2. Install the ESPHome firmware that contains the update component. See [ESPHome setup](../esphome/README.md).
-3. On the dryer, enable Settings > Experimental > Allow remote start and return to Home.
-4. In Home Assistant, open **Dryer firmware** and press Install. Allow about 6 minutes.
+3. On the dryer, enable Settings > Experimental > UART and confirm the restart. Check that Allow remote start, on the same page, is on. A microSD installation may clear the UART setting.
+4. Test the path once, supervised: press **Reinstall dryer firmware** in Home Assistant. It sends the bundled build again even when the dryer already has it. The build number cannot prove this installation; the screen must go dark for about 15 seconds.
+5. For a newer build, open **Dryer firmware** and press Install. Allow about 6 minutes.
 
 The dryer image is part of the ESPHome firmware. For a later dryer release, press Update in ESPHome Device Builder first; then the Update entity offers the new dryer build. Nothing is installed automatically and no drying cycle starts after an update.
 
-The dryer accepts an update only while idle on Home, with remote start allowed, a valid heater sensor and a heater at 50 °C or less, because the fan stops during installation.
+The dryer accepts an update only while idle, with remote start allowed, a valid heater sensor and a heater at 50 °C or less, because the fan stops during installation.
 
 ## How it works
 

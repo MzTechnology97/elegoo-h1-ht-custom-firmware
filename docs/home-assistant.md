@@ -1,6 +1,6 @@
 # Home Assistant and ESPHome integration
 
-See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R6 (experimental, software tests passed).
+See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R7 (experimental, software tests passed).
 
 ## Architecture and setup
 
@@ -10,26 +10,26 @@ The GD32 owns the drying state machine, heater regulation, fan, vent, rotation, 
 2. Use D1 Mini (ESP8266) or ESP32-C3. In normal UART mode PA14/CLK is dryer TX to GPIO5 (D1 on D1 Mini); PA13/DIO is dryer RX from GPIO4 (D2). Use an appropriate galvanically isolated 3.3 V TTL interface and verified supply. Do not assume the header can supply ESP Wi-Fi peaks, or that its ground is isolated from mains. Program the ESP while disconnected from the dryer; avoid USB backfeed. RST is not required for UART.
 3. Copy ONE board YAML (`esphome/elegoo-h1-ht-d1-mini.yaml` or `esphome/elegoo-h1-ht.yaml`) to the ESPHome config directory (often /config/esphome). It loads everything else from GitHub. Do not register both board YAMLs for the same appliance name.
 4. In the private `secrets.yaml` set wifi_ssid, wifi_password, dryer_api_key (unique 32-byte base64) and dryer_ota_password. Use ESPHome Device Builder in HA to validate, compile and install. Add the discovered ESPHome device in Settings > Devices & services. Do not expose native API, OTA or debug services to the public Internet.
-5. Check UART online, protocol version, temperatures, RH and diagnostics before using commands. Enable Allow remote start locally; R3 stores this permission in the GD32 journal, so normal reboot, STOP and faults do not clear it. A firmware installation or factory reset may erase settings; verify permission after updating. Secure the spool before disabling its reminder if remote START is required. Leave lid detection and standard thermal limits enabled.
+5. Check UART online, protocol version, temperatures, RH and diagnostics before using commands. Allow remote start is on by default since R7; settings saved by older firmware keep their value. It survives reboot, STOP and faults. A firmware installation or factory reset may erase settings; verify permission after updating. Remote START does not show the filament reminder: secure the spool first.
 
-## Entity inventory (R2 published)
+## Entity inventory
 
 Names below are display names from the YAML; HA entity IDs depend on device naming and registry history. Do not assume IDs are identical on every install.
 
 | Category | Entities |
 | --- | --- |
 | Temperature and moisture | Chamber temperature, Heater temperature, Chamber humidity, Dew point, Absolute humidity |
-| Cycle | Dryer phase, Remaining time, Time at target, Fault code, Last command result |
+| Cycle | Dryer phase, Dryer mode, Remaining time, Time at target, Fault code, Last command result |
 | Live hardware | Fan speed, Fan duty, Heater active, Lid open, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault |
 | Connection and permission | Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, WiFi RSSI, ESP uptime |
 | UART diagnostics | ESP invalid telemetry frames, Dryer invalid command frames, Dryer dropped commands, Dryer UART overflow, Dryer UART TX abort |
-| Controls | Start drying, Pause drying, Resume drying, Stop drying (buttons); Filament profile and Spool rotation (select); Profile index (number) |
-| Program numbers | Target temperature (45–85 C, 5 C steps), Drying duration (30–5760 min, 30 min steps), Humidity target (0–99%), Humidity hold (30 min increments) |
-| Hardware numbers | Manual fan duty (0–100%), Rotation speed (50–100%, 25% steps), Rotation runs per interval (1–5) |
+| Controls | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying (buttons); Non-stop drying and Precision thermostat (switches); Filament profile and Spool rotation (select); Profile index (number) |
+| Program numbers | Target temperature (45–100 C, 5 C steps), Drying duration (30–5760 min, 30 min steps), Humidity target (0–99%), Humidity hold (30 min increments), Smart storage humidity (0 = off, 5–60%) |
+| Hardware numbers | Manual fan duty (0–100%), Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5) |
 | Energy | Nominal heater power for estimate (0 disables estimate), Estimated heater power, Estimated heater energy |
 | Firmware | Dryer firmware (update), Dryer firmware status |
 
-Setpoint values are read back from GD32, not accepted optimistically. Controls are generally available only on Home, idle/normal manual pause, subject to interlocks; fan and spool settings have specific restrictions. R2 STOP can preempt an outstanding request but does not clear thermal faults. A timeout is an unknown command outcome, not proof of failure; inspect actual state, no automatic retry.
+Setpoint values are read back from GD32, not accepted optimistically. Program controls work while idle, finished or manually paused, whatever page the display shows; see R7 below for the protections that remain. R2 STOP can preempt an outstanding request but does not clear thermal faults. A timeout is an unknown command outcome, not proof of failure; inspect actual state, no automatic retry.
 
 ### Atomic program action
 
@@ -67,14 +67,14 @@ The GD32 already controls PD13 backlight on/off. LCD controller logic and touch 
 | Card | Dryer |
 | --- | --- |
 | Current temperature and humidity | Chamber readings; unknown while the dryer is offline |
-| Target, 45–85 °C in 5 °C steps | Program temperature. Accepted only while idle or manually paused; it never starts heat |
-| Heat | Starts the program, or resumes a manual pause. Needs Allow remote start and the usual interlocks |
+| Target, 45–100 °C in 5 °C steps | Program temperature, accepted while idle or manually paused. During print maintenance it changes the hold temperature at once. It never starts heat |
+| Heat | Starts the program, or resumes a pause or an interrupted cycle. Needs Allow remote start and the usual interlocks |
 | Off | Stops the cycle |
 | Heating / Idle / Off | Heater on / cycle open with the heater off, including a pause / no cycle |
 
 A single `climate.set_temperature` call with `hvac_mode: heat` only changes the temperature. Call `climate.set_hvac_mode` separately to start. While offline the card keeps its last mode, so also show Dryer UART online. Last command result gives the reason for a refusal.
 
-[home-assistant-card.yaml](home-assistant-card.yaml) is a complete dashboard section with Italian labels: status, temperature, humidity, actions valid in the current phase, program and history. It needs button-card from HACS; the other cards are built in. Check the entity IDs on your system.
+[home-assistant-card.yaml](home-assistant-card.yaml) (needs dryer firmware R7) is a complete dashboard section with Italian labels: status, temperature, humidity, actions valid in the current phase, program and history. It needs button-card from HACS; the other cards are built in. Check the entity IDs on your system.
 
 ## Dryer firmware Update entity (R6)
 
@@ -84,6 +84,37 @@ Two separate updates exist:
 - **Dryer firmware:** the Update entity sends the dryer image contained in the ESPHome firmware to the GD32. Dryer firmware status shows the stage, the reason for a refusal and the result.
 
 A new dryer release therefore needs an ESPHome update first. Installation is always manual and takes about 6 minutes. While it runs, other commands are refused; Stop drying cancels the transfer. The entity stays unknown until a dryer with R6 or later reports its build. See [remote update](remote-firmware-update.md) for conditions and recovery.
+
+## R7: no remote limits, print maintenance and smart storage
+
+Home Assistant can now do everything the dryer display can: temperatures up to 100 °C, non-stop drying, precision heat, spool speeds up to 200%. A remote target above 85 °C turns on the dryer's high-temperature setting by itself; that setting resets when the dryer restarts.
+
+**What remote commands still cannot override:** open lid, invalid sensors, over-temperature, vent faults, a self-test, the Allow remote start setting and an unacknowledged fault. Faults are acknowledged only on the display.
+
+### Print maintenance
+
+Holds the filament warm while it feeds a printer, until stopped. Rotation turns off. It starts from Options on the display, from **Start print maintenance**, or with the `start_print_maintenance` action and a temperature (0 = by material). It does not restart after a power loss. A normal drying START replaces it.
+
+| Material | Hold |
+| --- | --- |
+| PLA, PVA | 45 °C |
+| PETG, TPU | 50 °C |
+| PP | 55 °C |
+| ABS, ASA, PET | 60 °C |
+| PC, PA, PAHT-CF | 65 °C |
+| Custom and saved profiles | Drying temperature − 15 °C, between 45 and 65 °C |
+
+These are starting values chosen for this fork, not manufacturer data. Check that the material does not soften on the spool.
+
+### Smart storage
+
+**Smart storage humidity** is the chamber humidity at which the dryer starts by itself; 0 turns it off. The run starts when the lid is closed, humidity stays at or above the level for 5 minutes and nobody has touched the display for 60 seconds. It holds the maintenance temperature for 2 hours and ends after 4 hours at most. The next check comes at least 2 hours later, because warm air reads low humidity. After power-on it waits 10 minutes. STOP ends the current run and leaves the mode on. A fault blocks further runs until it is acknowledged.
+
+The dryer does this alone, without Wi-Fi or Home Assistant. **It heats unattended**: leave it off until the dryer has passed supervised trials.
+
+### Wi-Fi status on the dryer
+
+The ESP sends its address, signal, network name and Home Assistant connection every 5 seconds. The dryer shows an icon in the left bar: teal = connected to Home Assistant, amber = weak signal or no Home Assistant, red = no Wi-Fi or no ESP. Tap it, or open Settings > Wi-Fi module, for the details.
 
 ## Validation checklist
 

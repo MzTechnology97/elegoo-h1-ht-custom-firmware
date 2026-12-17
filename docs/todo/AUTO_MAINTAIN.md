@@ -1,6 +1,6 @@
 # Auto maintain: plan
 
-**Status.** Proposal, not implemented. 
+**Status.** Implemented in R7 as Smart storage, in a simpler form: the temperature follows the material, a run lasts 2 hours (4 at most), the rest is 2 hours and there are no vent pulses. [Current behavior](../home-assistant.md#smart-storage). The text below is the original proposal.
 
 **Goal.** Keep a stored spool dry without user action. While the dryer is idle, a chamber humidity rise above a user threshold starts a short heated run. The run holds a user-chosen temperature for a user-chosen time, pulses the vents to exhaust moist air, then returns to idle. A fixed 30-minute minimum off time separates runs.
 

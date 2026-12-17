@@ -1,6 +1,6 @@
 # H1 HT remote control (experimental)
 
-Fork of Beta 0.21 (R6) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
+Fork of Beta 0.21 (R7) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
 
 ## Wiring
 
@@ -12,7 +12,7 @@ Unplug the dryer before opening it. Follow the upstream [UART wiring notes](../d
 | DIO (PA13, RX) | ESP TX -> dryer RX | GPIO4 |
 | GND | dryer-side GND | ESP-side GND (separate across isolation) |
 
-9600 baud, 8N1. Power the ESP from a suitably rated separate isolated supply.
+9600 baud, 8N1. Power the ESP from a suitably rated separate isolated supply. Alternatively a D1 Mini can take 3.3 V from the header and stay fully enclosed, without an isolator and **never with USB connected**; the rail capacity is not measured yet. Wiring and checks are in [procedura-flash-remoto.md](../docs/procedura-flash-remoto.md) (Italian).
 
 For the D1 Mini, GPIO5 is marked D1 (RX) and GPIO4 is marked D2 (TX). The ESP8266 uses a software UART on these pins; verify reception and CRC/ack reliability under Wi-Fi load during physical testing. Both board configurations use 3.3 V TTL levels. Do not connect USB while directly connected to or powered by the dryer unless electrical isolation and backfeed protection have been verified.
 
@@ -31,9 +31,9 @@ For the D1 Mini, GPIO5 is marked D1 (RX) and GPIO4 is marked D2 (TX). The ESP826
      - source: {type: local, path: components}
    ```
 4. Validate and install ESPHome via USB. Add the discovered ESPHome device in Home Assistant.
-5. Check live telemetry first. Keep lid detection and standard temperature limits enabled. For remote START/RESUME the dryer must be on Home, have valid sensors, a closed lid, no fault, no self-test, and no experimental high-temperature, precision heat, high speed or non-stop mode. On the dryer open Settings > Experimental, enable Allow remote start, then return to Home. This permission is persisted in the existing journal and survives reboot, power loss, STOP and faults. Explicit local changes or factory reset clear it; an SD firmware installation may also erase the journal, so check the permission after updating. Actual start readiness still depends on all safety checks. It cannot be enabled by UART. The local filament reminder must also be disabled explicitly after verifying the spool is secured. A remote start cannot bypass it. START works only from idle; RESUME only from a normal manual pause. A fault or non-power-on recovery requires local interaction. Automatic recovery after a genuine power interruption uses the saved timed cycle subject to interlocks.
+5. Check live telemetry first. Enable UART under Settings > Experimental. Allow remote start, on the same page, is on by default since R7 and is stored on the dryer. START and RESUME need valid sensors, a closed lid, no self-test and no unacknowledged fault. The filament reminder is not shown for a remote start: secure the spool first.
 
-Home Assistant exposes temperature, humidity, actual fan speed/duty, heating state, lid, vents, remaining time, fault code, UART online, start readiness, and last command result. Controls include start/pause/resume/stop, target temperature (45–85 C in 5 C steps), duration (30–5760 minutes in 30-minute steps), humidity (0 = timed mode), humidity hold (30-minute increments), profile index and rotation mode. Profile IDs 0–11 are built-in in upstream order (PLA, PETG, TPU, ABS, ASA, PET, PP, PC, PA, PAHT-CF, PVA 80, PVA 45); 12 is custom (read-only index; choose custom via parameter edits); 13–20 are saved slots. An empty profile or inconsistent hold is rejected. Parameters are editable only while idle or manually paused, on Home. R2 adds manual fan duty (0-100%, only idle or normal pause; requires valid sensors and closed lid for nonzero duty), rotation speed (50-100%, in 25% steps), and number of one-minute rotation runs (1-5). The material selector shows built-in material names and numbered saved slots; custom profile creation/naming remains on the dryer. The ESP reports the actual readback rather than assuming a command worked.
+Home Assistant exposes temperature, humidity, actual fan speed/duty, heating state, lid, vents, remaining time, fault code, UART online, start readiness, and last command result. Controls include start/pause/resume/stop, target temperature (45–100 C in 5 C steps), duration (30–5760 minutes in 30-minute steps), humidity (0 = timed mode), humidity hold (30-minute increments), profile index and rotation mode. Profile IDs 0–11 are built-in in upstream order (PLA, PETG, TPU, ABS, ASA, PET, PP, PC, PA, PAHT-CF, PVA 80, PVA 45); 12 is custom (read-only index; choose custom via parameter edits); 13–20 are saved slots. An empty profile or inconsistent hold is rejected. Parameters are editable while idle, finished or manually paused. R2 adds manual fan duty (0-100%, only idle or normal pause; requires a closed lid for nonzero duty), rotation speed (50-200%, in 25% steps), and number of one-minute rotation runs (1-5). The material selector shows built-in material names and numbered saved slots; custom profile creation/naming remains on the dryer. The ESP reports the actual readback rather than assuming a command worked.
 
 If the UART is lost, the ESP marks the connection offline after 3.5 s, invalidates numeric telemetry and stops sending commands; some last-known binary/control states may remain displayed. A command timeout is an unknown outcome, not proof of failure; no automatic retry. Wi-Fi/ESP failure does not alter an autonomous dryer cycle. Always have access to local stop/power controls. Remote commands do not acknowledge safety faults or bypass hardware interlocks. Restrict HA/ESPHome to a trusted LAN; do not forward its ports to the Internet.
 
@@ -52,6 +52,18 @@ The PROGRAM argument is an unsigned bitfield: bits 0-3 = (temperature-45)/5; bit
 The ESPHome board configs share h1ht-common.yaml. Dew point and absolute humidity are calculated from valid chamber temperature and RH; these describe the air, not the moisture content of the spool. Estimated heater power and energy use the actual heater state and the reported heater-on millisecond counter. Set the "Nominal heater power for estimate" entity to a verified wattage (default 0 = unavailable). Energy is accumulated in RAM from valid consecutive telemetry, skips long gaps and resets the baseline on dryer reboot; it resets on ESP reboot, excludes electronics/fan/motor and is not metered energy. The PTC's actual power varies with temperature. There are also time-at-target, Wi-Fi RSSI, uptime, protocol version and UART diagnostics.
 
 The dryer retains autonomous safety. STOP is prioritized without acknowledging thermal/sensor faults; during a latched fault it inhibits heating and reports a safety interlock, and a lid-only pause is cancelled to prevent automatic lid resume. No network reconnect initiates a cycle. Editing named profiles over UART, persistent energy history and adaptive drying are not implemented in R2.
+
+## R7 protocol additions
+
+| Verb | Argument |
+| --- | --- |
+| `NONSTOP`, `PRECISION` | 0 or 1, only while idle |
+| `MAINTAIN` | 0 = temperature for the material, or 45–100 in steps of 5. Replaces the current cycle |
+| `STORAGE` | 0 = off, or 5–60 %RH in steps of 5 |
+
+`TEMP` and `PROGRAM` accept up to 100 °C and `ROT_SPEED` up to 200. Telemetry gains `mode` (0 timed, 1 non-stop, 2 print maintenance, 3 smart storage run), `precise` and `storage`. With older firmware the gateway refuses the new verbs.
+
+Every 5 seconds the ESP also sends `$<ip>,<rssi>,<ha>,<network>*<CRC16>`: the IPv4 address as one decimal number, the signal as positive −dBm (0 = no Wi-Fi), 1 when Home Assistant is connected, and the network name. The dryer sends no reply and discards the data after 15 seconds. Behavior: [Home Assistant integration](../docs/home-assistant.md#r7-no-remote-limits-print-maintenance-and-smart-storage).
 
 ## R3: rotation and interrupted cycle recovery
 

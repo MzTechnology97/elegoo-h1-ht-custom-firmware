@@ -50,7 +50,7 @@
 | Ribbon, latched | Display cable | 16-bit parallel bus | **[ELEGOO]**, **[Firmware]** |
 | Ribbon, latched | Touchscreen cable | PB6, PB7, PB12, PB13 | **[ELEGOO]**, **[Firmware]** |
 | Card slot | microSD card, behind the top of the touchscreen. Read by the stock loader for updates. | | **[ELEGOO]** |
-| Header `CLK`, `DIO`, `GND`, `RST` | Debug/programming header | PA14, PA13 | **[Firmware]** |
+| 2×3 header: 1 `DIO`, 2 `3V3`, 3 `CLK`, 4 `GND`, 5 `RST`, 6 `GND` | Debug/programming header, top left. Row assignment read from the silkscreen in a photo; confirm with a continuity test | PA14, PA13 | **[Device]**, **[Firmware]** |
 
 The firmware names its two vent channels `exhaust` and `inlet`. Which one is `VALVEA` and which is `VALVEB` is not documented.
 

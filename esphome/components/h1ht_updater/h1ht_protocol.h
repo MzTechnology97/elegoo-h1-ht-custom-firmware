@@ -22,11 +22,19 @@ inline std::string frame(uint32_t id,const std::string &verb,unsigned arg) {
   snprintf(suffix,sizeof suffix,"*%04X\n",static_cast<unsigned>(crc(body)));
   return "@"+body+suffix;
 }
+// Wi-Fi state for the dryer display: $ip,rssi,home_assistant,name*CRC.
+inline std::string network_frame(uint32_t ip,int rssi,bool home_assistant,const std::string &name) {
+  auto body=std::to_string(ip)+","+std::to_string(rssi)+(home_assistant?",1,":",0,");
+  for(size_t i=0;i<name.size()&&i<32;i++) body+=name[i]>=' '&&name[i]<='~'&&name[i]!='*'?name[i]:'?';
+  char suffix[10];
+  snprintf(suffix,sizeof suffix,"*%04X\n",static_cast<unsigned>(crc(body)));
+  return "$"+body+suffix;
+}
 struct Telemetry {
   std::map<std::string,std::string> values;
   bool decode(const std::vector<uint8_t>& bytes) {
     values.clear();
-    if(bytes.size()>640 || bytes.empty() || bytes.back()!='\n') return false;
+    if(bytes.size()>704 || bytes.empty() || bytes.back()!='\n') return false;
     std::string line(bytes.begin(),bytes.end());
     while(!line.empty() && (line.back()=='\r'||line.back()=='\n')) line.pop_back();
     auto star=line.rfind('*');

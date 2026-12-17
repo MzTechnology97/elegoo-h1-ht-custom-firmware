@@ -1080,8 +1080,21 @@ void testHumidityHoldMigration() {
     cycle.update(1000, ready);
     assert(journal.save(cycle.snapshot()));
 
-    // Both formats have the same payload. This header identifies the older time-at-temperature semantics.
-    flash[0] = 0x48435434;
+    // Older records end before the storage word. These headers also identify the time-at-temperature semantics.
+    const auto asOlder = [](std::uint32_t header) {
+        auto crc = erased;
+        for (unsigned i = 1; i < 5 + 2 + savedProfileCount * 5 + FaultHistory::capacity + 2; ++i) {
+            if (i == 4) continue;
+            crc ^= flash[i];
+            for (unsigned bit = 0; bit < 32; ++bit) crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+        }
+        flash[0] = header;
+        flash[4] = ~crc;
+    };
+    asOlder(0x48435435);
+    const auto previous = journal.load();
+    assert(previous.settings.customHumidityHoldMinutes == 120 && previous.seconds == 21599 && !previous.settings.storageHumidity);
+    asOlder(0x48435434);
     const auto migrated = journal.load();
     assert(migrated.settings.customHumidity == 25 && migrated.settings.customHumidityHoldMinutes == 0);
     assert(migrated.settings.filament().humidity == 20 && migrated.settings.humidityHoldMinutes() == 0);
@@ -1092,6 +1105,118 @@ void testHumidityHoldMigration() {
     const auto reloaded = journal.load();
     assert(reloaded.settings.customHumidityHoldMinutes == 120 && reloaded.settings.humidityHoldMinutes() == 120);
     assert(reloaded.settings.lastProgram.humidityHoldMinutes == 120 && reloaded.seconds == 21599);
+}
+
+void testPrintMaintenance() {
+    Cycle cycle;
+    cycle.settings.setRotation(Rotation::interval);
+    cycle.selectProfile(8); // PA
+    assert(cycle.start(0, ready) == StartResult::started && cycle.settings.targetCelsius() == 80);
+    cycle.beginHold(0, false);
+    assert(cycle.phase() == Phase::idle && cycle.mode() == Mode::maintenance && cycle.settings.targetCelsius() == 65);
+    assert(cycle.settings.rotation == Rotation::off && cycle.settings.program().temperature == 80);
+    assert(cycle.start(1000, ready) == StartResult::started);
+    assert(cycle.settings.lastProgram.temperature == 80);
+    // No program, humidity goal or time ends it, and a power loss never restarts it.
+    auto warm = ready;
+    warm.thermistorTenths = warm.chamberTenths = warm.filteredChamberTenths = 640;
+    warm.openAirPath = true;
+    for (unsigned now = 1000; now < 10 * 3600 * 1000; now += 250) {
+        warm.fanPulse = true;
+        cycle.update(now, warm);
+    }
+    assert(cycle.running() && !cycle.snapshot().seconds && cycle.snapshot().powerOnBlocked);
+    cycle.pause(10 * 3600 * 1000);
+    cycle.selectProfile(0); // PLA
+    assert(cycle.settings.targetCelsius() == 45 && cycle.mode() == Mode::maintenance);
+    cycle.stop();
+    assert(cycle.mode() == Mode::timed && cycle.settings.targetCelsius() == 55);
+
+    // Custom programs follow their drying temperature. Every material holds below its drying temperature.
+    cycle.selectCustom(45, 60);
+    assert(cycle.settings.maintenanceCelsius() == 45);
+    cycle.selectCustom(70, 60);
+    assert(cycle.settings.maintenanceCelsius() == 55);
+    cycle.settings.setHighTemperature(true);
+    cycle.selectCustom(95, 60);
+    assert(cycle.settings.maintenanceCelsius() == maintenanceMax);
+    for (const auto& item : presets) {
+        assert(item.maintenance >= customTemperatureMin && item.maintenance <= static_cast<unsigned>(item.celsius) &&
+               item.maintenance % customTemperatureStep == 0);
+    }
+    cycle.settings.setHighTemperature(false);
+    cycle.beginHold(90, false);
+    assert(cycle.settings.targetCelsius() == 90 && cycle.settings.highTemperature);
+}
+
+void testSmartStorage() {
+    constexpr unsigned minute = 60000, hour = 60 * minute;
+    const auto due = [](Cycle& cycle, std::uint32_t from, std::uint32_t to, const Inputs& inputs) {
+        for (auto now = from; now < to; now += 1000) if (cycle.storageDue(now, inputs)) return now;
+        return 0u;
+    };
+    auto humid = ready;
+    humid.humidityTenths = 260;
+    Cycle cycle;
+    assert(!due(cycle, 0, 3 * hour, humid)); // Off by default.
+    cycle = Cycle{};
+    cycle.settings.storageHumidity = 25;
+    assert(due(cycle, 0, hour, humid) == 10 * minute); // Not right after power-on.
+
+    // A short spike, an open lid, an invalid reading and a dry chamber do not start heat.
+    auto dry = humid, lid = humid, unknown = humid;
+    dry.humidityTenths = 249;
+    lid.lidOpen = true;
+    unknown.humidityTenths = -1;
+    for (const auto& blocked : {dry, lid, unknown}) {
+        assert(!due(cycle, hour, 2 * hour, blocked));
+        assert(!due(cycle, 2 * hour, 2 * hour + 4 * minute, humid));
+        assert(!due(cycle, 2 * hour + 4 * minute, 2 * hour + 5 * minute, blocked));
+    }
+
+    // The run holds the maintenance temperature and ends by itself after two hours at temperature.
+    cycle.beginHold(0, true);
+    assert(cycle.mode() == Mode::storage && cycle.settings.targetCelsius() == 45);
+    assert(cycle.start(3 * hour, humid, StartTrigger::storage) == StartResult::started);
+    auto warm = humid;
+    warm.thermistorTenths = warm.chamberTenths = warm.filteredChamberTenths = 440;
+    warm.openAirPath = warm.fanPulse = true;
+    auto now = 3 * hour;
+    while (cycle.running()) {
+        now += 250;
+        cycle.update(now, warm);
+        assert(!cycle.storageDue(now, warm) && !cycle.snapshot().powerOnBlocked);
+        assert(now < 6 * hour);
+    }
+    assert(cycle.phase() == Phase::idle && cycle.mode() == Mode::timed && now >= 5 * hour);
+    const auto again = due(cycle, now, now + 5 * hour, humid);
+    assert(again >= now + 2 * hour - 1000 && again <= now + 2 * hour + 1000);
+
+    // Without reaching temperature it still ends.
+    cycle.beginHold(0, true);
+    assert(cycle.start(0, humid, StartTrigger::storage) == StartResult::started);
+    auto cool = warm;
+    cool.chamberTenths = cool.filteredChamberTenths = cool.thermistorTenths = 410;
+    for (now = 0; cycle.running(); now += 250) cycle.update(now, cool);
+    assert(cycle.phase() == Phase::idle && now <= 4 * hour + 1000);
+
+    // A fault blocks automatic heat, across a restart too, until someone acknowledges it.
+    cycle.beginHold(0, true);
+    assert(cycle.start(0, humid, StartTrigger::storage) == StartResult::started);
+    auto fault = warm;
+    fault.ventFaults = 1;
+    cycle.update(250, fault);
+    assert(cycle.notice() == Notice::exhaust && cycle.settings.storageBlocked);
+    flash.fill(erased);
+    Journal journal;
+    assert(journal.save(cycle.snapshot()));
+    Cycle reboot(journal.load());
+    assert(reboot.settings.storageHumidity == 25 && reboot.settings.storageBlocked && reboot.mode() == Mode::timed);
+    assert(!due(reboot, 0, 3 * hour, humid));
+    reboot.acknowledge();
+    assert(due(reboot, 3 * hour, 4 * hour, humid));
+    reboot.settings.storageHumidity = storageHumidityMax + storageHumidityStep;
+    assert(!reboot.settings.valid());
 }
 
 void testSaveCurrentProfile() {
@@ -1350,6 +1475,8 @@ int main() {
     testContinuousRotation();
     testFastRotation();
     testNonStop();
+    testPrintMaintenance();
+    testSmartStorage();
     testTiming();
     testDryingAt85();
     testWarmAndWrap();

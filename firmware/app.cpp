@@ -261,6 +261,8 @@ public:
                     recordFault(cycle_.notice(), now);
                     go(Page::fault);
                 }
+            } else if (cycle_.phase() == Phase::idle && page_ == Page::home) {
+                go(Page::home); // A storage run ended.
             }
         }
         if (page_ == Page::boot) {
@@ -300,6 +302,10 @@ public:
         } else if (page_ == Page::lid && cycle_.waitingForLid() && watchdogReady_ && heatBudget) {
             start(now, inputs, StartTrigger::lidClosed);
         }
+        if (cycle_.storageDue(now, inputs) && page_ != Page::boot && page_ != Page::powerOnWait && !test_.active() &&
+            watchdogReady_ && !retrySave_ && !updater::active() && screenIdle.untouchedFor(now, 60000)) {
+            hold(now, inputs, 0, true);
+        }
         if (deferredSave_ && page_ != Page::sound && page_ != Page::display &&
             page_ != Page::custom && page_ != Page::durationPicker && page_ != Page::temperature && page_ != Page::spoolRotation) checkpoint_ = true;
         const bool rotating = testing || cycle_.outputs(now).motor;
@@ -328,6 +334,7 @@ public:
 
         updateSound(board::milliseconds());
         ui_.update(cycle_, sensors_.values());
+        ui_.updateNetwork(cycle_.settings.uartEnabled, cycle_.settings.uartEnabled ? uart::network(now) : nullptr);
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
             if (cycle_.phase() != Phase::idle || test_.active()) updater::cancel();
@@ -339,7 +346,8 @@ public:
                                static_cast<unsigned>(cycle_.settings.rotation), static_cast<unsigned>(cycle_.notice()),
                                remoteStartAllowed(inputs), cycle_.settings.remoteArmed, cycle_.manualFanDuty(),
                                cycle_.settings.rotationSpeed, cycle_.settings.rotationRuns,
-                               cycle_.settings.displayEconomy, backlightOn});
+                               cycle_.settings.displayEconomy, backlightOn, cycle_.settings.precisionHeat,
+                               static_cast<unsigned>(cycle_.mode()), cycle_.settings.storageHumidity});
             if (uart::takeMessagesChanged() && page_ == Page::uartMessages) showUartMessages();
             if (updater::installing() && uart::idle()) {
                 // The image is already committed, so a failed settings save must not stop the restart.
@@ -485,15 +493,19 @@ private:
     }
 
     bool remoteStartAllowed(const Inputs& inputs) const {
-        return cycle_.settings.remoteArmed && page_ == Page::home && !test_.active() && watchdogReady_ && !retrySave_ &&
-               cycle_.notice() == Notice::none && cycle_.settings.lidDetection &&
-               !cycle_.settings.filamentReminder && !cycle_.nonStop() &&
-               cycle_.settings.targetCelsius() <= regularTemperatureLimit &&
-               cycle_.settings.rotationSpeed <= maxRotationSpeed &&
-               !cycle_.settings.highTemperature && !cycle_.settings.precisionHeat &&
-               !inputs.lidOpen && inputs.chamberValid && inputs.thermistorValid &&
-               inputs.humidityTenths >= 0 && !inputs.overTemperature && !inputs.ventFaults &&
-               (cycle_.phase() == Phase::idle || cycle_.phase() == Phase::paused);
+        return remoteHeatAllowed(inputs) && !cycle_.running() && page_ != Page::boot && page_ != Page::powerOnWait;
+    }
+
+    // Every setting the display offers is also available remotely. These are the protections of the dryer itself.
+    bool remoteHeatAllowed(const Inputs& inputs) const {
+        return cycle_.settings.remoteArmed && !test_.active() && watchdogReady_ && !retrySave_ &&
+               cycle_.notice() == Notice::none && !inputs.lidOpen && inputs.chamberValid && inputs.thermistorValid &&
+               inputs.humidityTenths >= 0 && !inputs.overTemperature && !inputs.ventFaults;
+    }
+
+    static bool temperatureAllowed(unsigned celsius) {
+        return celsius >= customTemperatureMin && celsius <= maxDryingTemperature &&
+               (celsius - customTemperatureMin) % customTemperatureStep == 0;
     }
 
     remote::Result remoteCommand(const remote::Command& command, std::uint32_t now, const Inputs& inputs) {
@@ -533,7 +545,8 @@ private:
             dispatch(Action::pause, now, inputs);
             return Result::ok;
         }
-        if ((page_ != Page::home || retrySave_) && !(command.verb == Verb::rotation && !command.arg && cycle_.running())) return Result::busy;
+        if (retrySave_) return Result::busy;
+        if (cycle_.phase() == Phase::finished) stop(now, false); // Same as Done on the display.
         if (command.verb == Verb::update) {
             if (cycle_.phase() != Phase::idle) return Result::busy;
             if (!cycle_.settings.remoteArmed) return Result::local_confirmation;
@@ -541,38 +554,69 @@ private:
             return updater::begin(command.arg, now) ? Result::ok : Result::range;
         }
         if (command.verb == Verb::start || command.verb == Verb::resume) {
-            const auto expected = command.verb == Verb::start ? Phase::idle : Phase::paused;
-            if (cycle_.phase() != expected) return Result::busy;
-            if (!cycle_.settings.remoteArmed || cycle_.settings.filamentReminder) return Result::local_confirmation;
-            if (!remoteStartAllowed(inputs)) return Result::unsafe;
+            const bool replace = command.verb == Verb::start && cycle_.settings.holdCelsius;
+            if (command.verb == Verb::start ? cycle_.phase() != Phase::idle && !replace :
+                cycle_.phase() != Phase::paused && cycle_.phase() != Phase::recovery) return Result::busy;
+            if (!cycle_.settings.remoteArmed) return Result::local_confirmation;
+            if (!remoteHeatAllowed(inputs)) return Result::unsafe;
+            if (replace) stop(now, false); // Drying takes over from maintenance or a storage run.
             start(now, inputs);
             return cycle_.running() ? Result::ok : Result::failed;
+        }
+        if (command.verb == Verb::maintain) {
+            if (command.arg && !temperatureAllowed(command.arg)) return Result::range;
+            if (!cycle_.settings.remoteArmed) return Result::local_confirmation;
+            if (!remoteHeatAllowed(inputs)) return Result::unsafe;
+            return hold(now, inputs, command.arg, false) ? Result::ok : Result::failed;
+        }
+        if (command.verb == Verb::storage) {
+            if (command.arg > storageHumidityMax || command.arg % storageHumidityStep) return Result::range;
+            setStorage(command.arg);
+            return Result::ok;
+        }
+        if (command.verb == Verb::non_stop || command.verb == Verb::precision) {
+            if (command.arg > 1) return Result::range;
+            if (cycle_.phase() != Phase::idle) return Result::busy;
+            if (command.verb == Verb::non_stop) {
+                cycle_.setNonStop(command.arg != 0);
+            } else {
+                cycle_.settings.precisionHeat = command.arg != 0;
+                checkpoint_ = true;
+            }
+            go(Page::home);
+            return Result::ok;
+        }
+        if (command.verb == Verb::temperature && cycle_.settings.holdCelsius) {
+            if (!temperatureAllowed(command.arg)) return Result::range;
+            cycle_.settings.holdCelsius = command.arg;
+            if (command.arg > regularTemperatureLimit) cycle_.settings.setHighTemperature(true);
+            go(Page::home);
+            return Result::ok;
         }
         if (command.verb == Verb::rotation) {
             if (command.arg > 3) return Result::range;
             if (!cycle_.optionsEditable() && !cycle_.running()) return Result::busy;
-            if (command.arg && (!cycle_.settings.lidDetection || inputs.lidOpen ||
-                cycle_.settings.filamentReminder || cycle_.settings.rotationSpeed > maxRotationSpeed))
-                return Result::unsafe;
+            if (command.arg && inputs.lidOpen) return Result::unsafe;
             cycle_.settings.setRotation(command.arg == 3 ? cycle_.settings.preferredRotation : static_cast<Rotation>(command.arg));
             hardware::publish(cycle_.outputs(now), now);
             checkpoint_ = true;
+            if (page_ == Page::spoolRotation) go(page_);
             return Result::ok;
         }
-        if (!cycle_.optionsEditable() || cycle_.nonStop()) return Result::busy;
+        if (!cycle_.optionsEditable()) return Result::busy;
         auto program = cycle_.settings.program();
         const auto arg = command.arg;
         switch (command.verb) {
         case Verb::fan:
             if (arg > 100) return Result::range;
-            if (arg && (!cycle_.settings.lidDetection || inputs.lidOpen || !inputs.chamberValid ||
-                        !inputs.thermistorValid || inputs.overTemperature || inputs.ventFaults)) return Result::unsafe;
+            if (arg && inputs.lidOpen) return Result::unsafe;
             cycle_.setManualFan(arg, inputs.lidOpen);
             hardware::publish(cycle_.outputs(now), now);
             return cycle_.manualFanDuty() == arg ? Result::ok : Result::failed;
         case Verb::rotation_speed:
-            if (arg < minRotationSpeed || arg > maxRotationSpeed ||
+            if (arg < minRotationSpeed || arg > extendedRotationSpeed ||
                 (arg-minRotationSpeed)%rotationSpeedStep) return Result::range;
+            if (arg > maxRotationSpeed) cycle_.settings.setFastRotation(true);
             cycle_.settings.rotationSpeed = arg;
             checkpoint_ = true;
             return Result::ok;
@@ -599,27 +643,43 @@ private:
         case Verb::hold: program.humidityHoldMinutes = arg; break;
         case Verb::profile:
             if (arg == customProfile || !cycle_.settings.hasProfile(arg)) return Result::range;
-            if ((arg < presetCount && static_cast<unsigned>(presets[arg].celsius) > regularTemperatureLimit) ||
-                (arg >= firstSavedProfile && cycle_.settings.filaments[arg-firstSavedProfile].temperature > regularTemperatureLimit))
-                return Result::range;
+            cycle_.settings.setHighTemperature(arg >= firstSavedProfile &&
+                cycle_.settings.filaments[arg-firstSavedProfile].temperature > regularTemperatureLimit);
             cycle_.selectProfile(arg);
             checkpoint_ = true;
             go(Page::home);
             return cycle_.settings.profile == arg ? Result::ok : Result::failed;
         default: return Result::failed;
         }
-        if (program.temperature < customTemperatureMin || program.temperature > regularTemperatureLimit ||
-            (program.temperature-customTemperatureMin)%customTemperatureStep ||
+        if (!temperatureAllowed(program.temperature) ||
             program.minutes < customTimeStepMinutes || program.minutes > customTimeMaxMinutes ||
             program.minutes%customTimeStepMinutes || program.humidity >= 100 ||
             program.humidityHoldMinutes%customTimeStepMinutes ||
             (program.humidityHoldMinutes && (!program.humidity || program.humidityHoldMinutes >= program.minutes)))
             return Result::range;
+        cycle_.settings.setHighTemperature(program.temperature > regularTemperatureLimit);
         cycle_.selectCustom(program.temperature, program.minutes, program.humidity, program.humidityHoldMinutes);
         if (!cycle_.settings.program().matches(program)) return Result::failed;
         checkpoint_ = true;
         go(Page::home);
         return Result::ok;
+    }
+
+    void setStorage(unsigned humidity) {
+        cycle_.settings.storageHumidity = humidity;
+        cycle_.settings.storageBlocked = false;
+        checkpoint_ = true;
+        if (page_ == Page::storage) go(page_);
+    }
+
+    // Print maintenance, or a storage run when automatic. The cycle it replaces comes back if it cannot start.
+    bool hold(std::uint32_t now, const Inputs& inputs, unsigned celsius, bool automatic) {
+        const auto previous = cycle_;
+        cycle_.beginHold(celsius, automatic);
+        start(now, inputs, automatic ? StartTrigger::storage : StartTrigger::manual);
+        if (cycle_.running()) return true;
+        cycle_ = previous;
+        return false;
     }
 
     void start(std::uint32_t now, const Inputs& inputs, StartTrigger trigger = StartTrigger::manual) {
@@ -665,7 +725,7 @@ private:
             (trigger == StartTrigger::powerOn && previous.phase() != Phase::recovery && cycle_.settings.powerOnProfile != powerOnLast)) {
             currentHistory_.clear();
             chartClockSet_ = false;
-            play(Sound::start, outputNow);
+            if (trigger != StartTrigger::storage) play(Sound::start, outputNow);
         }
         // Automatic lid resume continues the same program and P03 history.
         if (trigger != StartTrigger::lidClosed) heatMonitor_.reset();
@@ -692,6 +752,7 @@ private:
         case Page::recovery: start(now, inputs); break;
         case Page::powerOnWait: go(startupPage()); break;
         case Page::stop: stop(now); break;
+        case Page::maintain: hold(now, inputs, 0, false); break;
         case Page::profileProgram:
             profileNameReturn_ = page_;
             go(Page::profileName);
@@ -763,7 +824,10 @@ private:
         case Page::profileLimit: go(Page::presets); break;
         case Page::profileProgram: go(Page::presets); break;
         case Page::spoolRotation:
+        case Page::maintain:
+        case Page::storage:
         case Page::fanControl: go(Page::options); break;
+        case Page::network: go(networkReturn_); break;
         case Page::deleteProfile: go(Page::profileName); break;
         case Page::unlock: go(Page::temperatureLimit); break;
         case Page::temperatureLimit:
@@ -1102,6 +1166,22 @@ private:
             deferSave(now);
             ui_.updateVolume(cycle_.settings.volume);
             break;
+        case Action::maintain:
+            if (page_ == Page::options && cycle_.notice() == Notice::none) go(Page::maintain);
+            break;
+        case Action::storage: go(Page::storage); break;
+        case Action::storageLess:
+        case Action::storageMore: {
+            if (page_ != Page::storage) break;
+            const auto humidity = cycle_.settings.storageHumidity;
+            if (action == Action::storageLess) setStorage(humidity <= 10 ? 0 : humidity - storageHumidityStep);
+            else setStorage(!humidity ? 20 : humidity < storageHumidityMax ? humidity + storageHumidityStep : humidity);
+            break;
+        }
+        case Action::network:
+            networkReturn_ = page_;
+            go(Page::network);
+            break;
         case Action::display: go(Page::display); break;
         case Action::displayEconomy:
             if (page_ == Page::display) {
@@ -1210,6 +1290,7 @@ private:
     Page logReturn_ = Page::settings;
     Page durationReturn_ = Page::custom;
     Page graphReturn_ = Page::diagnostics;
+    Page networkReturn_ = Page::settings;
     Filament draft_{};
     unsigned editProfile_ = savedProfileCount;
     unsigned humidityDraft_ = 20;

@@ -44,9 +44,11 @@ public:
     bool update(std::uint32_t now, unsigned timeoutMinutes, bool keepAwake, bool economy = false);
     bool touch(std::uint32_t now, bool down);
     bool off() const { return off_; }
+    bool untouchedFor(std::uint32_t now, std::uint32_t ms) const { return !held_ && now - touchedAt_ >= ms; }
 
 private:
     std::uint32_t lastUse_ = 0;
+    std::uint32_t touchedAt_ = 0;
     bool off_ = false;
     bool keptAwake_ = false;
     bool economy_ = false;

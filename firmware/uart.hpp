@@ -22,7 +22,8 @@ struct Sample {
     unsigned remainingSeconds, durationSeconds, humidityTarget, humidityHoldMinutes, profile, rotation, notice;
     bool remoteStartAllowed, remoteArmed;
     unsigned manualFan, rotationSpeed, rotationRuns;
-    bool displayEconomy, backlight;
+    bool displayEconomy, backlight, precision;
+    unsigned mode, storageHumidity;
 };
 
 void preparePins();
@@ -33,6 +34,7 @@ void acknowledge(const remote::Command& command, remote::Result result);
 unsigned messageCount();
 const char* message(unsigned index);
 bool takeMessagesChanged();
+const remote::Network* network(std::uint32_t now); // Null when the ESP has been silent.
 bool idle(); // No reply is queued or on the wire.
 
 }  // namespace h1::cold::uart

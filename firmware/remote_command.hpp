@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstring>
 namespace h1::cold::remote {
-enum class Verb : unsigned { start, pause, resume, stop, temperature, duration, humidity, hold, profile, rotation, fan, rotation_speed, rotation_runs, program, display, update, install };
+enum class Verb : unsigned { start, pause, resume, stop, temperature, duration, humidity, hold, profile, rotation, fan, rotation_speed, rotation_runs, program, display, update, install, non_stop, precision, maintain, storage };
 enum class Result : unsigned { none, ok, busy, range, unsafe, local_confirmation, failed };
 struct Command { std::uint32_t id = 0; Verb verb = Verb::stop; unsigned arg = 0; };
 inline std::uint16_t crc(const char* begin, const char* end) {
@@ -30,7 +30,7 @@ inline bool unpackProgram(unsigned packed, Program& p) {
     if (packed >> 27) return false;
     p = {45 + 5*(packed & 15u), 30*((packed >> 4) & 255u),
          (packed >> 12) & 127u, 30*((packed >> 19) & 255u)};
-    return p.temperature <= 85 && p.minutes >= 30 && p.minutes <= 5760 &&
+    return p.temperature <= 100 && p.minutes >= 30 && p.minutes <= 5760 &&
            p.humidity < 100 && (!p.hold || (p.humidity && p.hold < p.minutes));
 }
 // Returns the asterisk before a matching checksum of everything after the first character.
@@ -74,6 +74,19 @@ inline bool parseData(const char* line, Data& out) {
     }
     return out.length && out.length%4==0 && out.offset%4==0;
 }
+// ESP state for the display: $ip,rssi,home_assistant,name*CRC. The signal is in -dBm; 0 means no Wi-Fi.
+struct Network { std::uint32_t ip=0, rssi=0, homeAssistant=0; char name[33]{}; };
+inline bool parseNetwork(const char* line, Network& out) {
+    const auto* star = *line=='$' ? checkedEnd(line) : nullptr;
+    auto p=line+1;
+    Network n;
+    if (!star || !number(p,star,n.ip) || p==star || *p++!=',' || !number(p,star,n.rssi) || n.rssi>127 ||
+        p==star || *p++!=',' || !number(p,star,n.homeAssistant) || n.homeAssistant>1 || p==star || *p++!=',' ||
+        static_cast<unsigned>(star-p)>=sizeof n.name) return false;
+    std::memcpy(n.name,p,static_cast<unsigned>(star-p));
+    out=n;
+    return true;
+}
 inline bool parse(const char* line, Command& out) {
     const auto* star = *line=='@' ? checkedEnd(line) : nullptr;
     if (!star) return false;
@@ -85,7 +98,7 @@ inline bool parse(const char* line, Command& out) {
     if (p==star) return false;
     ++p;
     if (!number(p,star,arg) || p!=star) return false;
-    constexpr const char* names[]={"START","PAUSE","RESUME","STOP","TEMP","TIME","RH","HOLD","PROFILE","ROTATION","FAN","ROT_SPEED","ROT_RUNS","PROGRAM","DISPLAY","UPDATE","INSTALL"};
+    constexpr const char* names[]={"START","PAUSE","RESUME","STOP","TEMP","TIME","RH","HOLD","PROFILE","ROTATION","FAN","ROT_SPEED","ROT_RUNS","PROGRAM","DISPLAY","UPDATE","INSTALL","NONSTOP","PRECISION","MAINTAIN","STORAGE"};
     for (unsigned i=0;i<sizeof(names)/sizeof(names[0]);++i) {
         if (std::strlen(names[i])==length && std::memcmp(name,names[i],length)==0) {
             if (i<4 && arg!=0) return false;
