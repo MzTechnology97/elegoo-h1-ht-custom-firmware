@@ -2,7 +2,7 @@
 
 Dettagli tecnici: [remote-firmware-update.md](remote-firmware-update.md) (in inglese).
 
-**Stato:** tutto il percorso funziona con il firmware emulato. Su un asciugatore vero non è ancora stato provato: la fase 4 serve proprio a verificarlo.
+**Stato:** su un asciugatore vero funzionano l'installazione di R7 da microSD, il collegamento del D1 Mini e i dati in Home Assistant ([risultati](#prima-prova-reale)). L'aggiornamento via Wi-Fi funziona solo con il firmware emulato: la fase 4 serve proprio a verificarlo.
 
 ## In breve
 
@@ -46,6 +46,16 @@ Va riaperto comunque per togliere la microSD: collega i fili in questa occasione
 **Prima di montarlo**, aggiorna il D1 Mini da ESPHome: deve già contenere il pulsante **Reinstall dryer firmware**.
 
 ![Schema dei collegamenti](images/d1-mini-wiring.svg)
+
+Un montaggio reale, con D1 Mini V4. I colori sono quelli di questo montaggio: rosso 3V3, nero GND, bianco CLK, verde DIO.
+
+| Collegamenti | Connettore sulla scheda |
+| --- | --- |
+| ![D1 Mini collegato](images/d1-mini-connections.jpg) | ![Fili sul connettore](images/d1-mini-header.jpg) |
+| **Biadesivo sul retro** | **In posizione** |
+| ![Biadesivo sul retro del D1 Mini](images/d1-mini-tape.jpg) | ![D1 Mini fissato alla parete](images/d1-mini-mounted.jpg) |
+
+Nelle foto mancano ancora il condensatore e l'isolamento dei pin liberi: aggiungili.
 
 ### Pin del connettore
 
@@ -147,6 +157,24 @@ Sempre accanto all'asciugatore, in quest'ordine:
 3. Un ciclo sopra 85 °C, salendo di 5 °C alla volta, senza bobina. Mai provato finora: se senti odori o vedi parti che si deformano, ferma e stacca la spina.
 4. Per ultima la **conservazione intelligente**. Scalda da sola, anche quando non ci sei: attivala solo se le prove precedenti sono andate bene. Guarda l'umidità che il sensore segna a bobina asciutta e imposta una soglia più alta.
 
+## Prima prova reale
+
+17 dicembre 2026, R7 con D1 Mini V4. È una prova breve: non dimostra che l'asciugatore possa funzionare senza sorveglianza.
+
+| Prova | Risultato |
+| --- | --- |
+| Installazione da microSD | Riuscita con una scheda da 32 GB; una da 2 GB è stata ignorata |
+| Dati in Home Assistant | Temperature, umidità, ventola, sportello e prese d'aria ricevuti |
+| Avvio da Home Assistant | Riuscito, ciclo continuo a 55 °C |
+| Riscaldamento a 85 °C | Primi 6 minuti e mezzo: riscaldatore al massimo a 85,3 °C, camera da 36 a 56 °C, umidità dal 23% al 12,5%, nessun errore |
+| Alimentazione dai 3,3 V | Nessun riavvio spontaneo del D1 Mini in circa 17 minuti (due periodi da 8 e 9), anche con il riscaldatore acceso |
+| Pagina **Wi-Fi module** | Mostra rete, indirizzo e segnale |
+| Messaggi persi | Circa uno su cinque, per un errore nel D1 Mini. Corretto e provato in simulazione, **non ancora** sull'asciugatore |
+
+![Pagina Wi-Fi module sul display](images/wifi-module-page.jpg)
+
+Da provare: 30 minuti a riposo, aggiornamento via Wi-Fi, mantenimento stampa, conservazione intelligente e cicli lunghi.
+
 ## Aggiornamenti successivi
 
 1. La nuova versione viene pubblicata su GitHub.
@@ -164,6 +192,7 @@ Nulla si installa da solo e dopo un aggiornamento non parte nessun ciclo.
 | Nessun dato in Home Assistant | UART spenta o fili scambiati | Controlla la fase 3, poi CLK→D1 e DIO→D2 a spina staccata. Se il D1 Mini è proprio irraggiungibile, controlla 3V3 e GND |
 | "Dryer offline, or its firmware is older than R6" | Firmware assente o collegamento perso | Controlla About e **Dryer UART online** |
 | D1 Mini o display si riavviano da soli | I 3,3 V calano durante i picchi Wi-Fi | Spegni, stacca il D1 Mini e controlla condensatore e fili. Se continua, serve un alimentatore separato con isolatore UART |
+| **ESP invalid telemetry frames** cresce ogni 5 secondi | Versione del D1 Mini precedente alla correzione | Reinstalla il D1 Mini da ESPHome via Wi-Fi |
 | "Allow remote start on the dryer touchscreen first" | Manca il consenso | Fase 3, punto 2 |
 | "Dryer busy" | Ciclo aperto | Ferma il ciclo |
 | "Dryer too hot or sensor fault" | Riscaldatore sopra 50 °C o sensore guasto | Aspetta; se resta freddo, controlla gli errori sul display |

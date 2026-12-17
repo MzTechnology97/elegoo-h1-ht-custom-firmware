@@ -1,6 +1,6 @@
 # GD32 firmware update over Wi-Fi (R6)
 
-Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. Software and emulator tests pass; **it has not yet run on a real dryer**.
+Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. Software and emulator tests pass; **the update itself has not yet run on a real dryer**.
 
 ## Use
 
