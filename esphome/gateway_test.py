@@ -44,7 +44,8 @@ interval:
           auto temperature = [&](float value) { auto call = c->make_call(); call.set_target_temperature(value); call.perform(); };
           // Act while the dryer is sending its next line: the worst moment for a command.
           if (millis() - id(last_rx) < 500) return;
-          if (!id(dryer_link).state || millis() - id(at) < 3000 || id(pending_id) || id(step) > 10) return;
+          if (!id(dryer_link).state || millis() - id(at) < 3000 || id(pending_id) || id(step) > 11) return;
+          if (id(step) == 11 && !id(vent_interval).state) return;  // The dryer must report the new setting.
           ESP_LOGI("test", "step %d: %s|%s|%.0f|%s|", id(step), id(phase).state.c_str(), id(dryer_mode).state.c_str(),
                    c->target_temperature, id(command_result).state.c_str());
           id(at) = millis();
@@ -59,6 +60,7 @@ interval:
             case 7: temperature(60); break;
             case 8: { auto call = id(storage_humidity).make_call(); call.set_value(35); call.perform(); } break;
             case 9: heat(climate::CLIMATE_MODE_OFF); break;
+            case 10: id(vent_interval).turn_on(); break;
           }
 """
 
@@ -73,6 +75,7 @@ EXPECTED = [
     "Drying|Print maintenance|55|OK|",
     "Drying|Print maintenance|60|OK|",
     "Drying|Print maintenance|60|OK|",
+    "Idle|Timed|70|OK|",
     "Idle|Timed|70|OK|",
 ]
 

@@ -24,6 +24,7 @@ struct Sample {
     unsigned manualFan, rotationSpeed, rotationRuns;
     bool displayEconomy, backlight, precision;
     unsigned mode, storageHumidity;
+    bool ventInterval;
 };
 
 void preparePins();

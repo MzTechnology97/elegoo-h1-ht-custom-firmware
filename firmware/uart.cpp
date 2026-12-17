@@ -357,7 +357,7 @@ void update(std::uint32_t now, const Sample& sample) {
         "exhaust_closed:%u,exhaust_drive:%d,exhaust_fault:%u,inlet_closed:%u,inlet_drive:%d,inlet_fault:%u,"
         "chamber_valid:%u,heater_valid:%u,rh_valid:%u,ms:%lu,target_C:%u,phase:%u,at_temp_s:%u,heat_ticks:%lu,"
         "remaining_s:%u,duration_s:%u,rh_target:%u,hold_min:%u,profile:%u,rotation:%u,notice:%u,remote_start:%u,ack_id:%lu,ack_code:%u,"
-        "proto:3,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u,disp_econ:%u,backlight:%u,fw_build:%u,mode:%u,precise:%u,storage:%u",
+        "proto:3,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u,disp_econ:%u,backlight:%u,fw_build:%u,mode:%u,precise:%u,storage:%u,vents:%u",
         txInterrupted ? "\r\n" : "", chamber, heater, humidity, static_cast<unsigned>(sample.lidOpen),
         static_cast<unsigned long>(rpm), fanHz, outputs.fanDuty, static_cast<unsigned>(outputs.heaterOn),
         static_cast<unsigned>(outputs.vents.exhaustClosed), driveValue(outputs.exhaustDrive), outputs.vents.faultMask & 1u,
@@ -370,7 +370,8 @@ void update(std::uint32_t now, const Sample& sample) {
         static_cast<unsigned>(sample.remoteArmed), sample.manualFan, sample.rotationSpeed, sample.rotationRuns,
         invalidCommands, droppedCommands, overflowCount, txAbortCount,
         static_cast<unsigned>(sample.displayEconomy), static_cast<unsigned>(sample.backlight), H1_FIRMWARE_BUILD,
-        sample.mode, static_cast<unsigned>(sample.precision), sample.storageHumidity);
+        sample.mode, static_cast<unsigned>(sample.precision), sample.storageHumidity,
+        static_cast<unsigned>(sample.ventInterval));
     if (length > 0 && static_cast<unsigned>(length) + 7 < sizeof txLine) {
         const auto checksum = remote::crc(txLine + (txLine[0] == '\r' ? 2 : 0), txLine + length);
         const auto tail = lv_snprintf(txLine + length, sizeof txLine - static_cast<unsigned>(length),

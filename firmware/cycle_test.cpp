@@ -909,6 +909,42 @@ void testHeat() {
     assert(cycle.notice() == Notice::overTemperature && cycle.seconds() == 1);
 }
 
+void testVentInterval() {
+    constexpr unsigned minute = 60000;
+    auto hot = ready;
+    hot.thermistorTenths = 550;
+    const auto run = [&](Cycle& cycle, unsigned from, unsigned to) {
+        for (unsigned now = from; now <= to; now += 1000) cycle.update(now, hot);
+        return cycle.outputs(to).vents;
+    };
+    Cycle cycle;
+    cycle.selectCustom(55, 480);
+    cycle.settings.ventInterval = true;
+    assert(cycle.start(0, ready) == StartResult::started && cycle.outputs(0).vents == VentTarget::closed);
+    // First opening after warm-up, then six minutes in every thirty.
+    const unsigned opened = 9000;
+    assert(run(cycle, 1000, opened) == VentTarget::open);
+    assert(run(cycle, opened + 1000, opened + 6 * minute - 1000) == VentTarget::open);
+    assert(run(cycle, opened + 6 * minute, opened + 6 * minute) == VentTarget::closed);
+    assert(run(cycle, opened + 6 * minute + 1000, opened + 30 * minute - 1000) == VentTarget::closed);
+    assert(run(cycle, opened + 30 * minute, opened + 30 * minute) == VentTarget::open);
+    assert(run(cycle, opened + 30 * minute + 1000, opened + 40 * minute) == VentTarget::closed);
+    // Both changes act at once during a cycle.
+    cycle.settings.ventInterval = false;
+    assert(run(cycle, opened + 40 * minute + 1000, opened + 80 * minute) == VentTarget::open);
+    cycle.settings.ventInterval = true;
+    assert(run(cycle, opened + 80 * minute + 1000, opened + 80 * minute + 1000) == VentTarget::closed);
+    cycle.stop();
+
+    flash.fill(erased);
+    Journal journal;
+    assert(journal.save(cycle.snapshot()) && journal.load().settings.ventInterval);
+    // Held temperatures keep the vents open.
+    cycle.beginHold(50, false);
+    assert(cycle.start(0, ready) == StartResult::started);
+    assert(run(cycle, 1000, 20 * minute) == VentTarget::open);
+}
+
 void testProgramChangeWhileRunning() {
     Cycle cycle;
     cycle.selectCustom(85, 480);
@@ -1543,6 +1579,7 @@ int main() {
     testChamberCadence();
     testChamberRecovery();
     testHeat();
+    testVentInterval();
     testProgramChangeWhileRunning();
     testExperimentalTemperatureLimit();
     testRecoveryAndJournal();

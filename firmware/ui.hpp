@@ -28,7 +28,7 @@ enum class Action : unsigned {
     rotationOff, rotationInterval, rotationContinuous, rotationSpeed, rotationRuns, fanControl, precisionHeat,
     chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h,
     fastRotation, nonStop, remoteArm, displayEconomy,
-    maintain, storage, storageLess, storageMore, network
+    maintain, storage, storageLess, storageMore, network, ventInterval
 };
 
 struct Readings {

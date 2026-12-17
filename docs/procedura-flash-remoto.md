@@ -129,7 +129,7 @@ Se uno di questi controlli fallisce non passare alla fase 4: vedi la tabella dei
 
 ## Fase 4: prova dell'aggiornamento remoto
 
-Se l'asciugatore ha una versione precedente, Home Assistant propone **R9**: usa il pulsante **Installa** di **Dryer firmware** al posto di quello del punto 2. Con R9 già installato Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda la stessa versione.
+Se l'asciugatore ha una versione precedente, Home Assistant propone **R10**: usa il pulsante **Installa** di **Dryer firmware** al posto di quello del punto 2. Con R10 già installato Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda la stessa versione.
 
 Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
 
@@ -142,7 +142,7 @@ Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
 Controlla dopo il riavvio:
 
 - [ ] lo schermo si è davvero spento e riacceso (la versione è la stessa, quindi è la prova che ha installato);
-- [ ] **Settings > About** mostra Beta 0.21-R9;
+- [ ] **Settings > About** mostra Beta 0.21-R10;
 - [ ] UART, Allow remote start e profili sono rimasti;
 - [ ] nessun ciclo è partito e il riscaldatore è spento.
 
@@ -170,13 +170,14 @@ Sempre accanto all'asciugatore, in quest'ordine:
 | Alimentazione dai 3,3 V | Nessun riavvio spontaneo del D1 Mini in circa 30 minuti (tre periodi da 8, 9 e 14), anche con il riscaldatore acceso |
 | Target a 100 °C | Non raggiunto: per due volte il riscaldatore è arrivato a circa 95 °C e poi è sceso, la prima fino a 77 °C, con il calore ancora richiesto. Probabilmente scatta il suo termostato: **resta a 90 °C o meno** |
 | Aggiornamento via Wi-Fi da R7 a R8 | Riuscito in 8 minuti e 20 secondi, senza toccare l'asciugatore; impostazioni conservate |
-| Ventola al 100% | Scende a circa 4500 giri, contro i 6750 al 97-99%. Da R9 il 100% viene inviato come 99% |
+| Ventola al 100% | Scende a circa 4500 giri, contro i 6750 al 97-99%. Da R9 il 100% viene inviato come 99%: durante il ciclo circa 7000 giri |
+| Target a 90 °C con ventola al 100% | 45 minuti senza errori: camera a circa 67 °C, umidità al 9,8%, riscaldatore acceso per il 26% del tempo |
 | Pagina **Wi-Fi module** | Mostra rete, indirizzo e segnale |
 | Messaggi persi | Circa uno su cinque, per un errore nel D1 Mini. Corretto: la perdita ogni 5 secondi è sparita anche sull'asciugatore |
 
 ![Pagina Wi-Fi module sul display](images/wifi-module-page.jpg)
 
-Da provare: 30 minuti a riposo, ventola fissa durante il ciclo, mantenimento stampa, conservazione intelligente e cicli lunghi.
+Da provare: 30 minuti a riposo, prese d'aria a intervalli, mantenimento stampa, conservazione intelligente e cicli lunghi.
 
 ## Aggiornamenti successivi
 

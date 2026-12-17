@@ -208,6 +208,7 @@ uart:
             id(non_stop).publish_state(t.integer("mode")==1);
             id(precision).publish_state(t.integer("precise")!=0);
             id(storage_humidity).publish_state(t.get("storage"));
+            id(vent_interval).publish_state(t.has("vents") && t.integer("vents")!=0);
           } else id(dryer_mode).publish_state("Unknown");
           id(dryer_climate).on_telemetry(id(chamber).state, id(rh).state, t.get("target_C"), t.integer("phase"), t.integer("heat_on") != 0);
           if (id(pending_id) && t.integer("ack_id")==id(pending_id)) {
@@ -673,6 +674,22 @@ number:
     unit_of_measurement: "W"
     entity_category: config
 switch:
+  # While drying, the vents open for 6 minutes in every 30 instead of staying open. Dryer firmware R10.
+  - platform: template
+    id: vent_interval
+    name: "Vents at intervals"
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - script.execute:
+          id: send_command
+          verb: "VENTS"
+          arg: 1
+    turn_off_action:
+      - script.execute:
+          id: send_command
+          verb: "VENTS"
+          arg: 0
   - platform: template
     id: non_stop
     name: "Non-stop drying"

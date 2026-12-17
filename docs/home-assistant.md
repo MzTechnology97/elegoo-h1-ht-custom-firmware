@@ -1,6 +1,6 @@
 # Home Assistant and ESPHome integration
 
-See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R9 (experimental, software tests passed).
+See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R10 (experimental, software tests passed).
 
 ## Architecture and setup
 
@@ -23,7 +23,7 @@ Names below are display names from the YAML; HA entity IDs depend on device nami
 | Live hardware | Fan speed, Fan duty, Heater active, Lid open, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault |
 | Connection and permission | Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, WiFi RSSI, ESP uptime |
 | UART diagnostics | ESP invalid telemetry frames, Dryer invalid command frames, Dryer dropped commands, Dryer UART overflow, Dryer UART TX abort |
-| Controls | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying (buttons); Non-stop drying and Precision thermostat (switches); Filament profile and Spool rotation (select); Profile index (number) |
+| Controls | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying (buttons); Non-stop drying, Precision thermostat and Vents at intervals (switches); Filament profile and Spool rotation (select); Profile index (number) |
 | Program numbers | Target temperature (45–100 C, 5 C steps), Drying duration (30–5760 min, 30 min steps), Humidity target (0–99%), Humidity hold (30 min increments), Smart storage humidity (0 = off, 5–60%) |
 | Hardware numbers | Manual fan duty (0–100%; while a cycle runs 0 is automatic and 50–100% is a fixed speed), Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5) |
 | Energy | Nominal heater power for estimate (0 disables estimate), Estimated heater power, Estimated heater energy |
@@ -91,7 +91,9 @@ Home Assistant can now do everything the dryer display can: temperatures up to 1
 
 **Changing a running cycle (R8):** Target temperature and Drying duration also work while drying, here and on the display. The duration is the total, so time already done counts: a duration shorter than that ends the cycle. A new temperature keeps the time left and restarts Time at target. Other program settings still need a pause.
 
-**Fixed fan speed (R9):** During a cycle, Manual fan duty sets the drying fan: 50–100%, or 0 for the automatic 80–90%. The dryer keeps that speed for later cycles, also after a restart. While no cycle runs the same control is the manual fan, so it then shows 0 even if a drying speed is stored. Less than 50% is refused because it leaves too little air over the heater.
+**Fixed fan speed (R9):** During a cycle, Manual fan duty sets the drying fan: 50–100%, or 0 for the automatic 80–90%. The dryer keeps that speed for later cycles, also after a restart. While no cycle runs the same control is the manual fan, so it then shows 0 even if a drying speed is stored. Less than 50% is refused because it leaves too little air over the heater. In the first trial, a 90 °C target with the fan at 100% brought the chamber to about 67 °C.
+
+**Vents at intervals (R10):** Normally both vents stay open once the heater is warm, so warm air keeps leaving. With this switch on they open for 6 minutes in every 30 while drying. The aim is a warmer chamber; the gain and the effect on drying are not measured yet. Moisture leaves only during the openings, so compare the spool's weight. It works during a cycle and is saved. Print maintenance and smart storage ignore it and keep the vents open. The same switch is under Settings > Experimental on the display. It is off by default.
 
 **What remote commands still cannot override:** open lid, invalid sensors, over-temperature, vent faults, a self-test, the Allow remote start setting and an unacknowledged fault. Faults are acknowledged only on the display.
 

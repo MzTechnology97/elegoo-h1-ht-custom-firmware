@@ -9,6 +9,8 @@ constexpr unsigned rotationWindowMs = 10 * 60000;
 // Use the heater's first soak band and duration to qualify a warm exhaust path.
 constexpr int ventWarmupMarginTenths = 40;
 constexpr unsigned ventQualificationMs = 8000;
+constexpr unsigned ventOpenMs = 6 * 60 * 1000;
+constexpr unsigned ventPeriodMs = 30 * 60 * 1000;
 constexpr unsigned heatTimeoutMs = 3600000;
 constexpr int heatTimeoutMarginTenths = 50;
 constexpr unsigned chamberQualificationMs = 5 * 60 * 1000;
@@ -247,6 +249,8 @@ StartResult Cycle::start(std::uint32_t now, const Inputs& inputs, StartTrigger t
     const bool warm = inputs.filteredChamberTenths >= target || inputs.thermistorTenths >= target;
     phase_ = warm ? Phase::warmStart : Phase::drying;
     vents_ = warm ? VentTarget::open : VentTarget::closed;
+    vented_ = warm;
+    ventAt_ = now;
     notice_ = Notice::none;
     lastTick_ = rotationAt_ = fanFeedbackAt_ = heatStartedAt_ = now;
     stableChamberMs_ = stableHumidityMs_ = 0;
@@ -372,7 +376,16 @@ void Cycle::update(std::uint32_t now, const Inputs& inputs) {
     const int target = static_cast<int>(settings.targetCelsius()) * 10;
     if (inputs.lidOpen) heatStartedAt_ = now;
     const bool chamberAtTarget = inputs.filteredChamberTenths >= target;
-    if (phase_ == Phase::drying && vents_ != VentTarget::open) {
+    if (phase_ == Phase::drying && vented_) {
+        // Held temperatures are chosen for open vents.
+        if (settings.ventInterval && !settings.holdCelsius) {
+            if (now - ventAt_ >= ventPeriodMs) ventAt_ = now;
+            vents_ = now - ventAt_ < ventOpenMs ? VentTarget::open : VentTarget::closed;
+        } else {
+            vents_ = VentTarget::open;
+            ventAt_ = now - ventOpenMs; // Turning the interval on closes them at once.
+        }
+    } else if (phase_ == Phase::drying) {
         if (inputs.thermistorTenths < target - ventWarmupMarginTenths) {
             timingWarmThermistor_ = false;
         } else if (!timingWarmThermistor_) {
@@ -381,6 +394,8 @@ void Cycle::update(std::uint32_t now, const Inputs& inputs) {
         }
         if (chamberAtTarget || (timingWarmThermistor_ && now - warmThermistorAt_ >= ventQualificationMs)) {
             vents_ = VentTarget::open;
+            vented_ = true;
+            ventAt_ = now;
         }
     }
     if (inputs.thermistorValid && !inputs.lidOpen) {

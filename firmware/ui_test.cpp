@@ -535,15 +535,17 @@ int main(int argc, char* argv[]) {
     ui.show(Page::experimental, experiment);
     tick();
     auto* experimentList = lv_obj_get_child(lv_scr_act(), -1);
-    lv_obj_scroll_to_y(experimentList, LV_COORD_MAX, LV_ANIM_OFF);
-    tick();
-    for (int i = 4; i <= 5; ++i) {
+    constexpr Action lastToggles[]{Action::fastRotation, Action::nonStop, Action::ventInterval};
+    for (int i = 4; i <= 6; ++i) {
         auto* row = lv_obj_get_child(experimentList, i);
+        lv_obj_scroll_to_view(row, LV_ANIM_OFF);
+        tick();
         assert(!lv_obj_has_state(lv_obj_get_child(row, -1), LV_STATE_CHECKED));
-        tap(ui, 240, (row->coords.y1 + row->coords.y2) / 2, i == 4 ? Action::fastRotation : Action::nonStop);
+        tap(ui, 240, (row->coords.y1 + row->coords.y2) / 2, lastToggles[i - 4]);
     }
     experiment.settings.setFastRotation(true);
     experiment.setNonStop(true);
+    experiment.settings.ventInterval = true;
     ui.show(Page::experimental, experiment);
     saveFrame(output, "experimental-rotation-nonstop");
     experiment.settings.rotation = Rotation::continuous;

@@ -103,6 +103,7 @@ struct Settings {
     Rotation preferredRotation = Rotation::interval;
     unsigned holdCelsius = 0; // Not saved: replaces the drying target during maintenance and storage runs.
     unsigned storageHumidity = 0; // %RH that starts a storage run; 0 is off.
+    bool ventInterval = false; // Drying keeps the vents closed between short openings.
     unsigned dryingFan = 0; // Fixed fan duty while a cycle runs; 0 is automatic.
     bool storageBlocked = false; // A fault needs attention before heat may start on its own again.
     void setRotation(Rotation mode) {
@@ -260,6 +261,8 @@ private:
     std::uint32_t warmThermistorAt_ = 0;
     bool sawFanPulse_ = false;
     bool pendingVentClose_ = false;
+    bool vented_ = false; // The vents have opened since the start.
+    std::uint32_t ventAt_ = 0;
     bool powerOnBlocked_ = false;
     std::uint8_t manualFan_ = 0;
 };

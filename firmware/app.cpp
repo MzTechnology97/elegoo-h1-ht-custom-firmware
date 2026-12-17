@@ -350,7 +350,8 @@ public:
                                remoteStartAllowed(inputs), cycle_.settings.remoteArmed, cycle_.manualFanDuty(),
                                cycle_.settings.rotationSpeed, cycle_.settings.rotationRuns,
                                cycle_.settings.displayEconomy, backlightOn, cycle_.settings.precisionHeat,
-                               static_cast<unsigned>(cycle_.mode()), cycle_.settings.storageHumidity});
+                               static_cast<unsigned>(cycle_.mode()), cycle_.settings.storageHumidity,
+                               cycle_.settings.ventInterval});
             if (uart::takeMessagesChanged() && page_ == Page::uartMessages) showUartMessages();
             if (updater::installing() && uart::idle()) {
                 // The image is already committed, so a failed settings save must not stop the restart.
@@ -575,6 +576,13 @@ private:
         if (command.verb == Verb::storage) {
             if (command.arg > storageHumidityMax || command.arg % storageHumidityStep) return Result::range;
             setStorage(command.arg);
+            return Result::ok;
+        }
+        if (command.verb == Verb::vents) {
+            if (command.arg > 1) return Result::range;
+            cycle_.settings.ventInterval = command.arg != 0;
+            checkpoint_ = true;
+            if (page_ == Page::experimental) go(page_);
             return Result::ok;
         }
         if (command.verb == Verb::non_stop || command.verb == Verb::precision) {
@@ -1229,6 +1237,11 @@ private:
         case Action::precisionHeat:
             if (cycle_.cycleExists()) break;
             cycle_.settings.precisionHeat = !cycle_.settings.precisionHeat;
+            checkpoint_ = true;
+            go(Page::experimental);
+            break;
+        case Action::ventInterval:
+            cycle_.settings.ventInterval = !cycle_.settings.ventInterval;
             checkpoint_ = true;
             go(Page::experimental);
             break;

@@ -1155,7 +1155,7 @@ def test_uart(board):
     assert (captures, exhaust_closed, inlet_closed) == (99, 1, 0)
     board.cpu.mem_write(telemetry_address, struct.pack("<IIBB2xIBBBx", captures, 80, 1, 0, 2, 2, 1, 0))
     board.cpu.mem_write(telemetry_address + 20, struct.pack("<IIII", 321, 55, 42, 2))
-    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII BBBxII", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2, 1, 0, 1, 2, 30))
+    board.cpu.mem_write(telemetry_address + 36, struct.pack("<IIIIIII BB2xIII BBBxII B", 123, 480, 20, 30, 1, 2, 0, 1, 1, 25, 100, 2, 1, 0, 1, 2, 30, 1))
     board.call(update, started_at + 999, sample_address)
     assert not board.read(enabled) & tx_event and board.read(PA + 0x0c) & tx
     board.call(update, started_at + 1000, sample_address)
@@ -1163,7 +1163,7 @@ def test_uart(board):
     expected = (b"chamber_C:-1.2,heater_C:45.1,rh_pct:0.0,lid_open:1,fan_rpm_est:2970,fan_fg_Hz:99.0,"
                 b"fan_pwm_pct:80,heat_on:0,exhaust_closed:1,exhaust_drive:1,exhaust_fault:0,inlet_closed:0,"
                 b"inlet_drive:-1,inlet_fault:1,chamber_valid:1,heater_valid:1,rh_valid:0,"
-                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0,fw_build:{firmware_build()},mode:2,precise:1,storage:30".encode())
+                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0,fw_build:{firmware_build()},mode:2,precise:1,storage:30,vents:1".encode())
     expected += f"*{binascii.crc_hqx(expected, 0xffff):04X}\r\n".encode()
     transmitted = exchange(wire(b"Hallo UART!\r\n"))
     decoded = bytes(sum(transmitted[start + bit + 1] << bit for bit in range(8))
@@ -1530,6 +1530,11 @@ def test_remote_control(image, nm):
         assert (status["phase"], status["target_C"]) == ("2", "60")
         status = yield from ask("TIME", 60)
         assert status["phase"] == "2" and 3500 < int(status["remaining_s"]) <= 3600
+        status = yield from ask("VENTS", 1)
+        assert (status["phase"], status["vents"]) == ("2", "1")
+        yield from ask("VENTS", 2, code=3)
+        status = yield from ask("VENTS", 0)
+        assert status["vents"] == "0"
         yield from ask("FAN", 40, code=3)
         status = yield from ask("FAN", 100)
         assert (status["phase"], status["fan_set"]) == ("2", "100")

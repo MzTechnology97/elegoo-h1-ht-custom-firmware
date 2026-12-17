@@ -500,10 +500,11 @@ struct ScreenBuilder {
                cycle.settings.fastRotation);
         toggle(370, "Non-stop drying", cycle.phase() == Phase::idle ? Action::nonStop : Action::none,
                cycle.nonStop());
-        toggle(447, "Allow remote start", cycle.settings.uartEnabled ? Action::remoteArm : Action::none,
+        toggle(444, "Vents at intervals", Action::ventInterval, cycle.settings.ventInterval);
+        toggle(521, "Allow remote start", cycle.settings.uartEnabled ? Action::remoteArm : Action::none,
                context.remoteArmed);
         text(root, "Remote start permission is saved. Check spool and close lid.",
-             12, 524, &lv_font_montserrat_14, muted, 346);
+             12, 598, &lv_font_montserrat_14, muted, 346);
     }
 
     void filament() {

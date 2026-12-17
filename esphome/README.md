@@ -1,6 +1,6 @@
 # H1 HT remote control (experimental)
 
-Fork of Beta 0.21 (R9) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
+Fork of Beta 0.21 (R10) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
 
 ## Wiring
 
@@ -58,6 +58,7 @@ The dryer retains autonomous safety. STOP is prioritized without acknowledging t
 | Verb | Argument |
 | --- | --- |
 | `NONSTOP`, `PRECISION` | 0 or 1, only while idle |
+| `VENTS` (R10) | 1 opens the vents at intervals while drying, 0 keeps them open; telemetry reports `vents` |
 | `MAINTAIN` | 0 = temperature for the material, or 45–100 in steps of 5. Replaces the current cycle |
 | `STORAGE` | 0 = off, or 5–60 %RH in steps of 5 |
 
