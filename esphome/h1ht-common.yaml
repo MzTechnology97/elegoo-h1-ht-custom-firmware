@@ -213,6 +213,12 @@ uart:
             auto code=t.integer("ack_code");
             id(command_result).publish_state(code<7 ? results[code] : "Unknown result");
           }
+          // The ESP8266 software UART cannot receive while it sends, so use the pause after a telemetry line.
+          static uint32_t network_at = 0;
+          if (millis() - network_at >= 4500) {
+            network_at = millis();
+            id(send_network).execute();
+          }
 update:
   - platform: h1ht_updater
     id: dryer_firmware
@@ -270,6 +276,30 @@ script:
           id(sent_at)=millis();
           id(command_result).publish_state("Pending");
           id(dryer_uart).write_array(reinterpret_cast<const uint8_t*>(packet.data()),packet.size());
+  # The dryer display shows this. The dryer takes it without a reply.
+  - id: send_network
+    then:
+      - lambda: |-
+          if (id(dryer_firmware).busy()) return;
+          const bool wifi = wifi::global_wifi_component->is_connected();
+          uint32_t ip = 0;
+          int rssi = 0;
+          if (wifi) {
+            for (auto &address : wifi::global_wifi_component->wifi_sta_ip_addresses())
+              if (address.is_ip4()) {
+                char text[network::IP_ADDRESS_BUFFER_SIZE];
+                address.str_to(text);
+                unsigned a = 0, b = 0, c = 0, d = 0;
+                if (sscanf(text, "%u.%u.%u.%u", &a, &b, &c, &d) == 4) ip = (a << 24) | (b << 16) | (c << 8) | d;
+                break;
+              }
+            rssi = -wifi::global_wifi_component->wifi_rssi();
+            rssi = rssi < 1 ? 1 : rssi > 127 ? 127 : rssi;
+          }
+          char name[wifi::SSID_BUFFER_SIZE] = "";
+          if (wifi) wifi::global_wifi_component->wifi_ssid_to(name);
+          const auto frame = h1ht::network_frame(ip, rssi, api::global_api_server->is_connected(), name);
+          id(dryer_uart).write_array(reinterpret_cast<const uint8_t*>(frame.data()), frame.size());
 interval:
   - interval: 1s
     then:
@@ -312,30 +342,6 @@ interval:
             id(pending_id)=0;
             id(command_result).publish_state("Timeout; outcome unknown");
           }
-  # The dryer display shows this. The dryer takes it without a reply.
-  - interval: 5s
-    then:
-      - lambda: |-
-          if (!id(dryer_link).state || id(dryer_firmware).busy()) return;
-          const bool wifi = wifi::global_wifi_component->is_connected();
-          uint32_t ip = 0;
-          int rssi = 0;
-          if (wifi) {
-            for (auto &address : wifi::global_wifi_component->wifi_sta_ip_addresses())
-              if (address.is_ip4()) {
-                char text[network::IP_ADDRESS_BUFFER_SIZE];
-                address.str_to(text);
-                unsigned a = 0, b = 0, c = 0, d = 0;
-                if (sscanf(text, "%u.%u.%u.%u", &a, &b, &c, &d) == 4) ip = (a << 24) | (b << 16) | (c << 8) | d;
-                break;
-              }
-            rssi = -wifi::global_wifi_component->wifi_rssi();
-            rssi = rssi < 1 ? 1 : rssi > 127 ? 127 : rssi;
-          }
-          char name[wifi::SSID_BUFFER_SIZE] = "";
-          if (wifi) wifi::global_wifi_component->wifi_ssid_to(name);
-          const auto frame = h1ht::network_frame(ip, rssi, api::global_api_server->is_connected(), name);
-          id(dryer_uart).write_array(reinterpret_cast<const uint8_t*>(frame.data()), frame.size());
 sensor:
   - platform: template
     id: chamber

@@ -13,7 +13,7 @@ Dettagli tecnici: [remote-firmware-update.md](remote-firmware-update.md) (in ing
 ## Cosa serve
 
 - [ ] Chiave a brugola da 2,5 mm.
-- [ ] microSD sotto i 32 GB, formattata FAT32.
+- [ ] microSD SDHC da 4 a 32 GB, formattata FAT32. Nella prova una da 2 GB è stata ignorata, una da 32 GB ha funzionato.
 - [ ] D1 Mini già attivo in Home Assistant.
 - [ ] Multimetro, 4 fili corti con connettore femmina da 2,54 mm, 2 resistenze da 1 kΩ, condensatori da 470 µF e 100 nF.
 - [ ] Pacchetto R7: `firmware/build/r7-153502/ELEGOO_H1_HT_Beta_0.21_Remote-R7.zip`
@@ -44,6 +44,8 @@ L'installazione da microSD può cancellare impostazioni e profili: segnati prima
 Va riaperto comunque per togliere la microSD: collega i fili in questa occasione, sempre **con la spina staccata**. Il D1 Mini prende dati e alimentazione dal connettore a 6 pin in alto a sinistra della scheda SPA001-MB V1.2.
 
 **Prima di montarlo**, aggiorna il D1 Mini da ESPHome: deve già contenere il pulsante **Reinstall dryer firmware**.
+
+![Schema dei collegamenti](images/d1-mini-wiring.svg)
 
 ### Pin del connettore
 
