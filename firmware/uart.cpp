@@ -2,6 +2,8 @@
 
 #include "board.hpp"
 #include "lvgl.h"
+#include "updater.hpp"
+#include "version.hpp"
 
 #include <atomic>
 #include <cstring>
@@ -56,7 +58,7 @@ unsigned txFrame;
 unsigned bitTicks;
 bool txUsable;
 
-char pendingMessage[messageCapacity + 1];
+char pendingMessage[remote::dataLineCapacity + 1];
 char messages[historyCapacity][messageCapacity + 1];
 unsigned nextMessage;
 unsigned storedMessages;
@@ -200,6 +202,8 @@ void consumeInput(std::uint32_t now) {
                         if (pendingCommand.id) ++droppedCommands;
                         pendingCommand = command;
                     } else ++droppedCommands;
+                } else if (pendingMessage[0] == '#' && updater::active()) {
+                    updater::receive(pendingMessage, now);
                 } else {
                     std::memcpy(messages[nextMessage], pendingMessage, pendingLength + 1);
                     nextMessage = (nextMessage + 1) % historyCapacity;
@@ -211,7 +215,8 @@ void consumeInput(std::uint32_t now) {
             discardMessage = false;
         } else if (value == 0) {
             discardMessage = true;
-        } else if (!discardMessage && pendingLength < messageCapacity) {
+        } else if (!discardMessage && pendingLength < (pendingLength && pendingMessage[0] == '#' && updater::active() ?
+                                                        remote::dataLineCapacity : messageCapacity)) {
             if (value >= ' ' && value <= '~') pendingMessage[pendingLength++] = static_cast<char>(value);
             else if (value == '\t' && pendingMessage[0] != '@') pendingMessage[pendingLength++] = ' ';
             else discardMessage = true;
@@ -307,9 +312,27 @@ void initialize() {
 void update(std::uint32_t now, const Sample& sample) {
     consumeInput(now);
     if (!txUsable) return;
+    const auto& outputs = sample.outputs;
+    if (updater::expired(now)) updater::cancel();
+    updater::Status updateStatus{};
+    std::uint32_t nextOffset = 0;
+    if (!txLength && updater::takeReply(updateStatus, nextOffset)) {
+        const int start = txInterrupted ? 2 : 0;
+        const int length = lv_snprintf(txLine, sizeof txLine, "%s%%%u,%lu", start ? "\r\n" : "",
+                                       static_cast<unsigned>(updateStatus), static_cast<unsigned long>(nextOffset));
+        const auto checksum = remote::crc(txLine + start + 1, txLine + length);
+        startTransmit(static_cast<unsigned>(length + lv_snprintf(txLine + length, 8, "*%04X\r\n",
+                                                                static_cast<unsigned>(checksum))));
+        return;
+    }
+    if (updater::active()) {
+        // A telemetry line takes most of a second, so it waits until the transfer ends.
+        lastReportAt = now;
+        lastFanCaptures = outputs.fanCaptures;
+        return;
+    }
     const auto interval = now - lastReportAt;
     if (interval < 1000 || txLength) return;
-    const auto& outputs = sample.outputs;
     const auto pulses = outputs.fanCaptures - lastFanCaptures;
     lastFanCaptures = outputs.fanCaptures;
     lastReportAt = now;
@@ -326,7 +349,7 @@ void update(std::uint32_t now, const Sample& sample) {
         "exhaust_closed:%u,exhaust_drive:%d,exhaust_fault:%u,inlet_closed:%u,inlet_drive:%d,inlet_fault:%u,"
         "chamber_valid:%u,heater_valid:%u,rh_valid:%u,ms:%lu,target_C:%u,phase:%u,at_temp_s:%u,heat_ticks:%lu,"
         "remaining_s:%u,duration_s:%u,rh_target:%u,hold_min:%u,profile:%u,rotation:%u,notice:%u,remote_start:%u,ack_id:%lu,ack_code:%u,"
-        "proto:3,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u,disp_econ:%u,backlight:%u",
+        "proto:3,armed:%u,fan_set:%u,rot_speed:%u,rot_runs:%u,rx_bad:%u,rx_drop:%u,rx_over:%u,tx_abort:%u,disp_econ:%u,backlight:%u,fw_build:%u",
         txInterrupted ? "\r\n" : "", chamber, heater, humidity, static_cast<unsigned>(sample.lidOpen),
         static_cast<unsigned long>(rpm), fanHz, outputs.fanDuty, static_cast<unsigned>(outputs.heaterOn),
         static_cast<unsigned>(outputs.vents.exhaustClosed), driveValue(outputs.exhaustDrive), outputs.vents.faultMask & 1u,
@@ -338,7 +361,7 @@ void update(std::uint32_t now, const Sample& sample) {
         static_cast<unsigned>(sample.remoteStartAllowed), static_cast<unsigned long>(ackId), static_cast<unsigned>(ackResult),
         static_cast<unsigned>(sample.remoteArmed), sample.manualFan, sample.rotationSpeed, sample.rotationRuns,
         invalidCommands, droppedCommands, overflowCount, txAbortCount,
-        static_cast<unsigned>(sample.displayEconomy), static_cast<unsigned>(sample.backlight));
+        static_cast<unsigned>(sample.displayEconomy), static_cast<unsigned>(sample.backlight), H1_FIRMWARE_BUILD);
     if (length > 0 && static_cast<unsigned>(length) + 7 < sizeof txLine) {
         const auto checksum = remote::crc(txLine + (txLine[0] == '\r' ? 2 : 0), txLine + length);
         const auto tail = lv_snprintf(txLine + length, sizeof txLine - static_cast<unsigned>(length),
@@ -357,6 +380,7 @@ void acknowledge(const remote::Command& command, remote::Result result) {
     ackId = command.id;
     ackResult = result;
 }
+bool idle() { return !txLength && !updater::replyPending(); }
 unsigned messageCount() { return storedMessages; }
 
 const char* message(unsigned index) {

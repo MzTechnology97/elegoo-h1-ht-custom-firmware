@@ -28,5 +28,19 @@ int main() {
     assert(parse(frame("4,ROT_SPEED,75").c_str(),c) && c.verb==Verb::rotation_speed);
     assert(parse(frame("5,PROGRAM,123").c_str(),c) && c.verb==Verb::program);
     assert(parse(frame("6,DISPLAY,1").c_str(),c) && c.verb==Verb::display && c.arg==1);
-    std::puts("Remote protocol CRC, strict command parsing and atomic program passed.");
+    assert(parse(frame("7,UPDATE,190000").c_str(),c) && c.verb==Verb::update && c.arg==190000);
+    assert(parse(frame("8,INSTALL,0").c_str(),c) && c.verb==Verb::install);
+
+    const auto block = [](const char* body) { auto line=frame(body); line[0]='#'; return line; };
+    Data d{};
+    assert(parseData(block("192,AAEC/w==").c_str(),d) && d.offset==192 && d.length==4);
+    assert(d.bytes[0]==0 && d.bytes[1]==1 && d.bytes[2]==2 && d.bytes[3]==255);
+    const auto full = block(("4294967292,"+std::string(256,'/')).c_str());
+    assert(full.size()==dataLineCapacity && parseData(full.c_str(),d) && d.length==192 && d.bytes[191]==255);
+    for (auto bad : {"0,","0,AAEC","0,AAE=","2,AAEC/w==","0,AAEC/w=","0,AAEC/w==AAEC/w==","0,AA*C/w==","0,=AEC/w==",",AAEC/w=="})
+        assert(!parseData(block(bad).c_str(),d));
+    assert(!parseData(block(("0,"+std::string(260,'/')).c_str()).c_str(),d));
+    auto flipped=block("192,AAEC/w=="); flipped[6]='B';
+    assert(!parseData(flipped.c_str(),d) && !parseData(frame("192,AAEC/w==").c_str(),d));
+    std::puts("Remote protocol CRC, strict command parsing, atomic program and update blocks passed.");
 }

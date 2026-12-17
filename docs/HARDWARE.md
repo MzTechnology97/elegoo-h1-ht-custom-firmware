@@ -91,9 +91,10 @@ The firmware names its two vent channels `exhaust` and `inlet`. Which one is `VA
 | Region | Address | Size | Use |
 | --- | --- | --- | --- |
 | Loader | `0x08000000` | 32 KB | Stock microSD loader. Not touched by this firmware **[Firmware]**, **[Inferred]** from the application base |
-| Application | `0x08008000` | 252 KB | This firmware **[Firmware]** |
+| Boot block | `0x08008000` | 2 KB | Installs a staged update, then starts the application **[Firmware]** |
+| Application | `0x08008800` | 250 KB | This firmware **[Firmware]** |
 | Settings journal | `0x08047000` | 4 KB | Profiles, settings, saved cycle and fault log **[Firmware]** |
-| Remaining MCU flash | `0x08048000`–`0x0807FFFF` | 224 KB | Outside the loader, application and journal regions **[Component]**, **[Firmware]** |
+| Remaining MCU flash | `0x08048000`–`0x0807FFFF` | 224 KB | Staging area for [updates over UART](remote-firmware-update.md) **[Component]**, **[Firmware]** |
 | SRAM | `0x20000000` | 64 KB | Data, BSS and stack **[Firmware]** |
 
 The custom update ZIP contains only `ELEGOO_DryerBox.bin`, padded with `0xFF` to 262,692 bytes. The padding covers the entire settings journal and extends 548 bytes past it; whether the stock updater preserves journal data is unverified **[Firmware]**, **[Inferred]**. ELEGOO's official update guide uses a FAT32 microSD card and directs users to copy both the official BIN and `pic` folder; it says the device may modify the files, so use a fresh copy for another update **[ELEGOO]**.

@@ -1,6 +1,6 @@
 # H1 HT remote control (experimental)
 
-Fork of Beta 0.21 (R3) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
+Fork of Beta 0.21 (R6) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
 
 ## Wiring
 
@@ -18,9 +18,18 @@ For the D1 Mini, GPIO5 is marked D1 (RX) and GPIO4 is marked D2 (TX). The ESP826
 
 ## Setup
 
-1. Confirm the board revision and follow upstream installation instructions (stock v1.2.5 before first custom firmware). Build this branch using `make package` from firmware/ (output: build/ELEGOO_H1_HT_Beta_0.21_Remote-R3.zip). Do not install an upstream release if remote commands are required.
+1. Confirm the board revision and follow upstream installation instructions (stock v1.2.5 before first custom firmware). Build this branch using `make package` from firmware/ (output: build/ELEGOO_H1_HT_Beta_0.21_Remote-R6.zip). Do not install an upstream release if remote commands are required.
 2. On dryer enable Settings > Experimental > UART and restart. This repurposes SWD pins.
-3. Copy either `elegoo-h1-ht.yaml` (ESP32-C3) or `elegoo-h1-ht-d1-mini.yaml` (Wemos D1 Mini / ESP8266), together with `h1ht-common.yaml` and `h1ht_protocol.h`, into the ESPHome configuration directory. Choose only one configuration per dryer; both use the same default device name. Check board type and pins. Set `wifi_ssid`, `wifi_password`, `dryer_api_key` (unique 32-byte base64 key, e.g. openssl rand -base64 32) and `dryer_ota_password` in your private secrets.yaml. Never commit secrets.
+3. Copy either `elegoo-h1-ht.yaml` (ESP32-C3) or `elegoo-h1-ht-d1-mini.yaml` (Wemos D1 Mini / ESP8266) into the ESPHome configuration directory. It loads the shared configuration, the updater and the dryer firmware from GitHub. Choose only one configuration per dryer; both use the same default device name. Check board type and pins. Set `wifi_ssid`, `wifi_password`, `dryer_api_key` (unique 32-byte base64 key, e.g. openssl rand -base64 32) and `dryer_ota_password` in your private secrets.yaml. Never commit secrets.
+
+   **Local files:** to use a local copy instead, put `h1ht-common.yaml` and `components/` beside the board file and replace its `packages` and `external_components` sections:
+
+   ```yaml
+   packages:
+     h1ht: !include h1ht-common.yaml
+   external_components:
+     - source: {type: local, path: components}
+   ```
 4. Validate and install ESPHome via USB. Add the discovered ESPHome device in Home Assistant.
 5. Check live telemetry first. Keep lid detection and standard temperature limits enabled. For remote START/RESUME the dryer must be on Home, have valid sensors, a closed lid, no fault, no self-test, and no experimental high-temperature, precision heat, high speed or non-stop mode. On the dryer open Settings > Experimental, enable Allow remote start, then return to Home. This permission is persisted in the existing journal and survives reboot, power loss, STOP and faults. Explicit local changes or factory reset clear it; an SD firmware installation may also erase the journal, so check the permission after updating. Actual start readiness still depends on all safety checks. It cannot be enabled by UART. The local filament reminder must also be disabled explicitly after verifying the spool is secured. A remote start cannot bypass it. START works only from idle; RESUME only from a normal manual pause. A fault or non-power-on recovery requires local interaction. Automatic recovery after a genuine power interruption uses the saved timed cycle subject to interlocks.
 
@@ -40,7 +49,7 @@ R2 appends `proto:2,armed,fan_set,rot_speed,rot_runs,rx_bad,rx_drop,rx_over,tx_a
 
 The PROGRAM argument is an unsigned bitfield: bits 0-3 = (temperature-45)/5; bits 4-11 = minutes/30; bits 12-18 = RH; bits 19-26 = hold_minutes/30; bits 27-31 must be zero. All ranges and consistency checks are applied by the dryer before changing the program. The HA native API action `esphome.elegoo_h1_ht_set_drying_program` accepts integer temperature, minutes, humidity, hold_minutes. Example: 65, 480, 20, 60. This configures but does not start a cycle.
 
-The ESPHome board configs share h1ht-common.yaml locally. Dew point and absolute humidity are calculated from valid chamber temperature and RH; these describe the air, not the moisture content of the spool. Estimated heater power and energy use the actual heater state and the reported heater-on millisecond counter. Set the "Nominal heater power for estimate" entity to a verified wattage (default 0 = unavailable). Energy is accumulated in RAM from valid consecutive telemetry, skips long gaps and resets the baseline on dryer reboot; it resets on ESP reboot, excludes electronics/fan/motor and is not metered energy. The PTC's actual power varies with temperature. There are also time-at-target, Wi-Fi RSSI, uptime, protocol version and UART diagnostics.
+The ESPHome board configs share h1ht-common.yaml. Dew point and absolute humidity are calculated from valid chamber temperature and RH; these describe the air, not the moisture content of the spool. Estimated heater power and energy use the actual heater state and the reported heater-on millisecond counter. Set the "Nominal heater power for estimate" entity to a verified wattage (default 0 = unavailable). Energy is accumulated in RAM from valid consecutive telemetry, skips long gaps and resets the baseline on dryer reboot; it resets on ESP reboot, excludes electronics/fan/motor and is not metered energy. The PTC's actual power varies with temperature. There are also time-at-target, Wi-Fi RSSI, uptime, protocol version and UART diagnostics.
 
 The dryer retains autonomous safety. STOP is prioritized without acknowledging thermal/sensor faults; during a latched fault it inhibits heating and reports a safety interlock, and a lid-only pause is cancelled to prevent automatic lid resume. No network reconnect initiates a cycle. Climate, editing named profiles over UART, persistent energy history and adaptive drying are not implemented in R2.
 
@@ -52,7 +61,7 @@ Protocol 3 uses the same telemetry fields as protocol 2, with `proto:3`. ROTATIO
 
 After a genuine power-on reset, an interrupted timed drying cycle resumes the saved program and remaining time even if idle startup is Off or a different startup preset was selected. The existing ten-second countdown and interlocks remain. The saved checkpoint (normally every 30 seconds) is the recovery point; time without power is not counted. Manual pause, faults, non-stop mode, watchdog/software reset, or invalid/unsafe startup conditions are not treated as a normal automatic recovery. For standard automatic recovery lid detection must remain enabled, valid sensor readings are required and the lid must be closed. An explicitly configured idle startup program retains its original behavior; leave idle startup Off if you only want interrupted cycles to resume.
 
-See [remote GD32 firmware update feasibility](../docs/remote-firmware-update.md) for the planned Wi-Fi updater. R3 does not install a flasher.
+R6 updates the dryer firmware over the same UART. See [GD32 firmware update over Wi-Fi](../docs/remote-firmware-update.md).
 
 ### R3: Display economy
 
@@ -60,4 +69,4 @@ DISPLAY 0 restores the configured screen timeout; DISPLAY 1 enables persistent b
 
 ## Validation
 
-Run `make test package` from firmware/ (requires LVGL 8.3.11 and ARM GCC). Run hardware_test.py with Unicorn 2.1.4 and the matching ARM nm. Validate either board configuration with `esphome config` and private test secrets. The owner compiles and installs the ESPHome build using Home Assistant Device Builder. R3 passed clean ARM build, unit tests, full Unicorn hardware emulation and a dedicated display-economy fault/backlight test; both board YAML configurations passed validation. Firmware and ESPHome must still be physically validated together: UART wiring, malformed frames, start rejection, local/remote synchronization, stop, disconnect and sensor fault behavior. No experimental build should be considered suitable for unattended operation.
+Run `make test package` from firmware/ (requires LVGL 8.3.11 and ARM GCC). Run hardware_test.py with Unicorn 2.1.4 and the matching ARM nm. Validate either board configuration with `esphome config` and private test secrets. The owner compiles and installs the ESPHome build using Home Assistant Device Builder. R3 passed clean ARM build, unit tests, full Unicorn hardware emulation and a dedicated display-economy fault/backlight test; both board YAML configurations passed validation. R6 passed the same build, unit, UI and emulation tests; both board files validated with ESPHome 2026.8.2 and 2026.12.1, and the update component installed R6 on the emulated dryer. Firmware and ESPHome must still be physically validated together: UART wiring, malformed frames, start rejection, local/remote synchronization, stop, disconnect and sensor fault behavior. No experimental build should be considered suitable for unattended operation.

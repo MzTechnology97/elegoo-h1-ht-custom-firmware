@@ -1,6 +1,7 @@
-ENTRY(Reset_Handler)
+ENTRY(Boot_Handler)
 MEMORY {
-    FLASH (rx)  : ORIGIN = 0x08008000, LENGTH = 252K
+    BOOT (rx)   : ORIGIN = 0x08008000, LENGTH = 2K
+    FLASH (rx)  : ORIGIN = 0x08008800, LENGTH = 250K
     SETTINGS (r) : ORIGIN = 0x08047000, LENGTH = 4K
     RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
 }
@@ -10,7 +11,15 @@ _settings_start = ORIGIN(SETTINGS);
 _fast_flash_end = 0x08040000;
 
 SECTIONS {
-    .vectors : { KEEP(*(.vectors)) } > FLASH
+    /* Updates over UART replace everything except this page. It must not reference other sections. */
+    .boot : {
+        KEEP(*(.boot_vectors))
+        *boot.o(.text* .rodata*)
+        FILL(0xffffffff)
+        . = LENGTH(BOOT) - 1;
+        BYTE(0xff)
+    } > BOOT
+    .vectors : { _vectors = .; KEEP(*(.vectors)) } > FLASH
     .text : {
         *(.text*)
         _code_end = .;
@@ -41,5 +50,6 @@ SECTIONS {
 }
 ASSERT(_stack_guard_end + 4096 <= _stack_top, "Insufficient stack space")
 ASSERT(_code_end <= _fast_flash_end, "Code extends past the 256 KB zero-wait flash area")
+ASSERT(ORIGIN(FLASH) == 0x08008800, "update_image.hpp and package.py use this application address")
 ASSERT(ORIGIN(FLASH) + LENGTH(FLASH) == ORIGIN(SETTINGS), "Unexpected journal location")
 

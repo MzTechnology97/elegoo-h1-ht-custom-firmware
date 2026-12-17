@@ -9,6 +9,9 @@ inline constexpr unsigned pageWords = 2048 / sizeof(std::uint32_t);
 std::uint32_t read(unsigned word);
 bool program(unsigned word, std::uint32_t value);
 bool erase(unsigned page);
+// The caller owns the address range. Only the updater writes outside the journal.
+bool programWord(std::uint32_t target, std::uint32_t value);
+bool erasePage(std::uint32_t target);
 }
 
 struct FaultHistory {

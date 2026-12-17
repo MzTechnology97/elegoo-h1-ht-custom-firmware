@@ -1,6 +1,28 @@
-# Wemos D1 Mini (ESP8266). D2/GPIO4 TX, D1/GPIO5 RX; software UART at 9600 baud.
-# Copy this file, h1ht-common.yaml and h1ht_protocol.h.
+# Elegoo H1 HT gateway on a Wemos D1 Mini (ESP8266). D2/GPIO4 TX, D1/GPIO5 RX; software UART at 9600 baud.
+# This is the only file Home Assistant needs: copy it to the ESPHome folder (/config/esphome).
+# The shared configuration, the updater and the dryer firmware come from GitHub.
+# To work offline, see "Local files" in README.md.
+substitutions:
+  # Private values stay in secrets.yaml.
+  wifi_ssid: !secret wifi_ssid
+  wifi_password: !secret wifi_password
+  api_key: !secret dryer_api_key
+  ota_password: !secret dryer_ota_password
+
 packages:
-  h1ht: !include h1ht-common.yaml
+  h1ht:
+    url: https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware
+    ref: feature/esphome-remote
+    files: [esphome/h1ht-common.yaml]
+    refresh: 0s
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware
+      ref: feature/esphome-remote
+    components: [h1ht_updater]
+    refresh: 0s
+
 esp8266:
   board: d1_mini

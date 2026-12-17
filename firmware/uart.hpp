@@ -33,5 +33,6 @@ void acknowledge(const remote::Command& command, remote::Result result);
 unsigned messageCount();
 const char* message(unsigned index);
 bool takeMessagesChanged();
+bool idle(); // No reply is queued or on the wire.
 
 }  // namespace h1::cold::uart

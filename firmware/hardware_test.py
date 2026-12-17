@@ -1,6 +1,8 @@
 """Run the update binary with modeled GD32 peripherals on a Cortex-M4."""
 
 import argparse
+import binascii
+import re
 import struct
 import subprocess
 import zlib
@@ -15,8 +17,11 @@ from unicorn.arm_const import (
 )
 
 FLASH = 0x08008000
+APPLICATION = 0x08008800
 JOURNAL = 0x08047000
-RETURN = 0x0807FFF0
+STAGING = 0x08048000
+FLASH_END = 0x08080000
+RETURN = 0x08080000
 PA, PB, PC = 0x40010800, 0x40010C00, 0x40011000
 ADC = 0x40012400
 RCU = 0x40021000
@@ -37,6 +42,10 @@ VENT_CLOSE, VENT_OPEN = (1 << 6) | (1 << 9), (1 << 7) | (1 << 8)
 I2C_PINS = (3 << 6) | (3 << 10)
 
 
+def firmware_build():
+    return int(re.search(r"H1_FIRMWARE_BUILD (\d+)", Path(__file__).with_name("version.hpp").read_text())[1])
+
+
 class Board:
     def __init__(self, image, nm, pll=True, crystal=True, high_drive=True):
         self.image = image.read_bytes()
@@ -50,19 +59,20 @@ class Board:
         self.cpu = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
         self.cpu.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
         for base, size in (
-            (FLASH, 0x78000), (0x20000000, 0x10000), (0x40000000, 0x40000),
+            (FLASH, 0x79000), (0x20000000, 0x10000), (0x40000000, 0x40000),
             (0xE0001000, 0x1000), (0xE000E000, 0x1000), (0xA0000000, 0x1000),
             (LCD_CMD, 0x1000), (LCD_DATA, 0x1000),
         ):
             self.cpu.mem_map(base, size)
         self.cpu.mem_write(FLASH, self.image)
-        self.cpu.mem_write(JOURNAL, b"\xff" * 4096)
+        self.cpu.mem_write(JOURNAL, b"\xff" * (FLASH_END - JOURNAL))
         self.cpu.reg_write(UC_ARM_REG_SP, 0x2000FFF8)
         self.write(RCU, 3)
         self.write(FMC_CTL, 1 << 7)
         self.pll = pll
         self.crystal = crystal
         self.high_drive = high_drive
+        self.thermistor_adc = 3908  # 25 °C
         self.key_received = False
         self.heater_clears = 0
         self.heating = False
@@ -91,6 +101,9 @@ class Board:
         self.touch_home_used = False
         self.touch_warning_used = False
         self.i2c_slaves = []
+        self.writable = [(JOURNAL, JOURNAL + 4096)]
+        self.flash_operations = 0
+        self.power_cut_after = None
         for begin, end in ((PA, PC + 0x14), (FMC_KEY, FMC_ADDR), (WATCHDOG, WATCHDOG),
                            (FLASH, 0x0807ffff)):
             self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.mmio_write, begin=begin, end=end)
@@ -140,11 +153,21 @@ class Board:
             assert value == 0x34
         elif address == FMC_CTL and value & (1 << 6):
             page = self.read(FMC_ADDR)
-            assert value == 0x42 and page in (JOURNAL, JOURNAL + 2048)
+            assert value == 0x42 and page % 2048 == 0 and self.may_write(page), hex(page)
             self.cpu.mem_write(page, b"\xff" * 2048)
+            self.count_flash_operation()
         elif FLASH <= address < 0x08080000:
-            assert JOURNAL <= address < JOURNAL + 4096 and size == 4
+            assert size == 4 and self.may_write(address), hex(address)
             assert self.read(FMC_CTL) == 1 and self.read(address) == 0xffffffff
+            self.count_flash_operation()
+
+    def may_write(self, address):
+        return any(begin <= address < end for begin, end in self.writable)
+
+    def count_flash_operation(self):
+        self.flash_operations += 1
+        if self.flash_operations == self.power_cut_after:
+            self.cpu.emu_stop()
 
     def execute_hook(self, cpu, address, _size, _user):
         if address == self.delay:
@@ -227,7 +250,7 @@ class Board:
         if adc_control & (1 << 22):
             self.write(ADC + 8, adc_control & ~(1 << 22))
             self.write(ADC, 1 << 1)
-            self.write(ADC + 0x4C, 3908)
+            self.write(ADC + 0x4C, self.thermistor_adc)
 
     def call(self, name, *arguments, timeout=1_000_000):
         for register, argument in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), arguments):
@@ -280,16 +303,18 @@ class Board:
         checksum = zlib.crc32(data)
         self.cpu.mem_write(JOURNAL, struct.pack("<IIII", header, sequence, payload, checksum))
 
-    def load_config(self, seconds, power_on=None, reminder=True, display_timeout=0, display_economy=False):
+    def load_config(self, seconds, power_on=None, reminder=True, display_timeout=0, display_economy=False,
+                    uart=False, armed=False):
         sequence = 1
         total = 8 * 60 * 60 if seconds else 0
         program = 55 | (16 << 8)
-        settings = [1 | (1 << 9) | (1 << 10) | (100 << 16) | (display_timeout << 24), program]
+        settings = [1 | (1 << 9) | (1 << 10) | (100 << 16) | (display_timeout << 24), program | (int(uart) << 24)]
         settings += [0, 0, 0, 0, program] * 8 + [0] * 30
         header = 0x48435433
         if power_on is not None:
             header = 0x48435435
-            settings += [power_on | (0xff << 8) | (0 if reminder else 1 << 16) | (int(display_economy) << 31), 0]
+            settings += [power_on | (0xff << 8) | (0 if reminder else 1 << 16) | (int(armed) << 28) |
+                         (int(display_economy) << 31), 0]
         payload = struct.pack(f"<{len(settings)}I", *settings)
         checksum = zlib.crc32(struct.pack("<III", sequence, seconds, total) + payload)
         self.cpu.mem_write(JOURNAL, struct.pack("<IIIII", header, sequence, seconds, total, checksum) + payload)
@@ -1044,8 +1069,8 @@ def test_uart(board):
     started_at = board.read(board.ticks)
     assert (board.read(0x40010004) >> 24) & 7 == 4
     assert (board.read(PA + 4) >> 20) & 0xff == 0x28
-    assert board.read(FLASH + (16 + 28) * 4) == board.symbols["UartTimer_Handler"] | 1
-    assert board.read(FLASH + (16 + 40) * 4) == board.symbols["UartRxEdge_Handler"] | 1
+    assert board.read(APPLICATION + (16 + 28) * 4) == board.symbols["UartTimer_Handler"] | 1
+    assert board.read(APPLICATION + (16 + 40) * 4) == board.symbols["UartRxEdge_Handler"] | 1
     assert board.read(0xE000E100) & (1 << 28) and board.read(0xE000E104) & (1 << 8)
     assert board.read(timer) == 1 and board.read(enabled) == 0
     assert board.read(timer + 0x2c) == 0xffff
@@ -1137,8 +1162,7 @@ def test_uart(board):
     expected = (b"chamber_C:-1.2,heater_C:45.1,rh_pct:0.0,lid_open:1,fan_rpm_est:2970,fan_fg_Hz:99.0,"
                 b"fan_pwm_pct:80,heat_on:0,exhaust_closed:1,exhaust_drive:1,exhaust_fault:0,inlet_closed:0,"
                 b"inlet_drive:-1,inlet_fault:1,chamber_valid:1,heater_valid:1,rh_valid:0,"
-                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0".encode())
-    import binascii
+                + f"ms:{started_at + 1000},target_C:55,phase:2,at_temp_s:42,heat_ticks:321,remaining_s:123,duration_s:480,rh_target:20,hold_min:30,profile:1,rotation:2,notice:0,remote_start:1,ack_id:0,ack_code:0,proto:3,armed:1,fan_set:25,rot_speed:100,rot_runs:2,rx_bad:0,rx_drop:0,rx_over:0,tx_abort:0,disp_econ:1,backlight:0,fw_build:{firmware_build()}".encode())
     expected += f"*{binascii.crc_hqx(expected, 0xffff):04X}\r\n".encode()
     transmitted = exchange(wire(b"Hallo UART!\r\n"))
     decoded = bytes(sum(transmitted[start + bit + 1] << bit for bit in range(8))
@@ -1304,6 +1328,281 @@ def test_stack_guard(board):
     board.cpu.emu_start(board.symbols["SysTick_Handler"] | 1, RETURN, count=50_000)
     assert entered, "Damaged stack guard did not reach the fault handler"
     assert not board.heating and not board.read(FAN_COMPARE)
+
+
+def stage(board, update, committed=True):
+    board.cpu.mem_write(STAGING, update)
+    if committed:
+        board.write(STAGING + 7 * 4, 0x54494D43)
+
+
+def run_boot_block(board, cut_after=None):
+    """Run from reset until the application starts, a restart is requested or power fails."""
+    board.power_cut_after = board.flash_operations + cut_after if cut_after else None
+    board.writable = [(APPLICATION, JOURNAL), (STAGING + 8 * 4, STAGING + 10 * 4)]
+    board.write(FMC_CTL, 1 << 7)
+    board.cpu.mem_write(0x20000000, b"\xa5" * 0x10000)  # Nothing in SRAM survives a power cut.
+    events = []
+    hooks = [
+        board.cpu.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, _a, _ad, _s, value, _u: (
+            events.append("restart"), cpu.emu_stop()) if value & 4 else None, begin=0xE000ED0C, end=0xE000ED0C),
+    ]
+    stack, reset = struct.unpack("<II", board.cpu.mem_read(FLASH, 8))
+    entry = board.symbols["Reset_Handler"]
+    board.cpu.reg_write(UC_ARM_REG_SP, stack)
+    board.cpu.emu_start(reset, entry, timeout=240_000_000)
+    for hook in hooks:
+        board.cpu.hook_del(hook)
+    if events:
+        return events[0]
+    if board.cpu.reg_read(UC_ARM_REG_PC) & ~1 == entry:
+        return "application"
+    assert cut_after and board.flash_operations == board.power_cut_after, hex(board.cpu.reg_read(UC_ARM_REG_PC))
+    return "power cut"
+
+
+def test_boot_block(image, nm, update):
+    expected = image.read_bytes()
+    application = expected[APPLICATION - FLASH:]
+    previous = bytes((value ^ 0x5A) & 0xFF for value in application)
+
+    def prepared(**options):
+        board = Board(image, nm)
+        # Every function outside the boot page is garbage until the update completes.
+        board.cpu.mem_write(APPLICATION, previous.ljust(JOURNAL - APPLICATION, b"\x00"))
+        board.cpu.mem_write(JOURNAL, b"journal " * 512)
+        stage(board, update, **options)
+        return board
+
+    def check_installed(board):
+        assert bytes(board.cpu.mem_read(APPLICATION, len(application))) == application
+        assert bytes(board.cpu.mem_read(FLASH, APPLICATION - FLASH)) == expected[:APPLICATION - FLASH]
+        assert bytes(board.cpu.mem_read(JOURNAL, 4096)) == b"journal " * 512
+        assert board.read(STAGING + 9 * 4) == 0 and board.heater_clears and not board.heating
+        operations = board.flash_operations
+        assert run_boot_block(board) == "application" and board.flash_operations == operations
+
+    board = prepared()
+    assert run_boot_block(board) == "application"
+    check_installed(board)
+    total = board.flash_operations
+
+    # Cut power at the first marker, in the first page, midway, and around the final marker.
+    board = prepared()
+    for cut in (1, 2, 400, total // 2, total - 2):
+        assert run_boot_block(board, cut_after=cut) == "power cut", cut
+    assert run_boot_block(board) == "application"
+    check_installed(board)
+
+    # A damaged image never touches a working application, and never starts a partial one.
+    board = prepared()
+    board.cpu.mem_write(STAGING + 5000, bytes([update[5000] ^ 1]))
+    board.cpu.mem_write(APPLICATION, application)
+    assert run_boot_block(board) == "application" and not board.flash_operations
+    board.write(STAGING + 8 * 4, 0)
+    assert run_boot_block(board) == "restart" and not board.flash_operations
+    board = prepared(committed=False)
+    board.cpu.mem_write(APPLICATION, application)
+    assert run_boot_block(board) == "application" and not board.flash_operations
+    board.cpu.mem_write(APPLICATION, b"\xff" * 2048)
+    assert run_boot_block(board) == "restart"
+
+
+class UpdateLink:
+    """The serial side of the running application: whole lines in, whole lines out."""
+
+    def __init__(self, board):
+        self.board = board
+        prefix = "h1::cold::uart::(anonymous namespace)::"
+        self.ring, self.head, self.tx, self.tx_length = (
+            board.symbols[prefix + name] for name in ("rxBytes", "rxHead", "txLine", "txLength"))
+        self.identifier = 1000
+
+    def send(self, line):
+        head = self.board.read(self.head)
+        for value in line:
+            self.board.cpu.mem_write(self.ring + head, bytes([value]))
+            head = (head + 1) % 512
+        self.board.write(self.head, head)
+
+    def command(self, verb, argument=0):
+        self.identifier += 1
+        body = f"{self.identifier},{verb},{argument}".encode()
+        self.send(b"@" + body + f"*{binascii.crc_hqx(body, 0xffff):04X}\n".encode())
+
+    def block(self, offset, data, damage=False):
+        body = str(offset).encode() + b"," + binascii.b2a_base64(data, newline=False)
+        crc = binascii.crc_hqx(body, 0xffff) ^ int(damage)
+        self.send(b"#" + body + f"*{crc:04X}\n".encode())
+
+    def receive(self):
+        length = self.board.read(self.tx_length)
+        if not length:
+            return None
+        line = bytes(self.board.cpu.mem_read(self.tx, length)).strip()
+        self.board.write(self.tx_length, 0)
+        body, crc = line.rsplit(b"*", 1)
+        if body.startswith(b"%"):
+            assert int(crc, 16) == binascii.crc_hqx(body[1:], 0xffff)
+            return tuple(map(int, body[1:].split(b",")))
+        assert int(crc, 16) == binascii.crc_hqx(body, 0xffff)
+        return dict(field.split(b":") for field in body.split(b","))
+
+
+def running_application(board, script, armed=True):
+    """Boot with UART enabled and let script, a generator, act once per main loop."""
+    board.load_config(0, power_on=0xff, reminder=False, uart=True, armed=armed)
+    board.has_real_inputs = True
+    board.write(PC + 8, VENT_READY | 1)
+    restarts = []
+
+    def read_pads(_cpu, _access, address, _size, _value, _user):
+        board.write(address, 2 | (board.read(PA + 0x0c) & (1 << 14)))
+
+    def sample(cpu, _address, _size, _user):
+        cpu.mem_write(cpu.reg_read(UC_ARM_REG_R2), struct.pack("<Iff", 0, 23.0, 30.0))
+        cpu.reg_write(UC_ARM_REG_R0, 1)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def no_touch(cpu, _address, _size, _user):
+        cpu.reg_write(UC_ARM_REG_R0, 0)
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    def restart(cpu, _access, _address, _size, value, _user):
+        if value & 4:
+            restarts.append(board.read(board.ticks))
+            cpu.emu_stop()
+
+    def loop(cpu, _address, _size, _user):
+        if board.home_at is not None and not restarts and next(steps, "done") == "done":
+            cpu.emu_stop()
+
+    steps = script(UpdateLink(board))
+    board.cpu.hook_add(UC_HOOK_MEM_READ, read_pads, begin=PA + 8, end=PA + 8)
+    for callback, name in ((sample, "h1::HumiditySensor::poll(unsigned long, h1::ChamberReading&)"),
+                           (no_touch, "h1::board::Touchscreen::read(h1::board::TouchPoint&)"),
+                           (loop, "h1::board::delay(unsigned long)")):
+        board.cpu.hook_add(UC_HOOK_CODE, callback, begin=board.symbols[name], end=board.symbols[name])
+    board.cpu.hook_add(UC_HOOK_MEM_WRITE, restart, begin=0xE000ED0C, end=0xE000ED0C)
+    stack, reset = struct.unpack_from("<II", board.image)
+    board.cpu.reg_write(UC_ARM_REG_SP, stack)
+    board.booting = True
+    board.cpu.emu_start(reset, RETURN, timeout=900_000_000)
+    assert not board.heating
+    return restarts
+
+
+def wait_reply(link, kind, timeout=3000):
+    start = link.board.read(link.board.ticks)
+    while link.board.read(link.board.ticks) - start < timeout:
+        received = link.receive()
+        if isinstance(received, kind):
+            return received
+        yield
+    return None
+
+
+def test_update_transfer(image, nm, update):
+    application = image.read_bytes()[APPLICATION - FLASH:]
+    staging = (STAGING, FLASH_END)
+    finished = []
+
+    def refused(link):
+        status = yield from wait_reply(link, dict)
+        assert int(status[b"fw_build"]) == firmware_build() and status[b"armed"] == b"0"
+        link.command("UPDATE", len(update))
+        while int(status[b"ack_id"]) != link.identifier:
+            status = yield from wait_reply(link, dict)
+        assert status[b"ack_code"] == b"5"
+        link.command("INSTALL")
+        while int(status[b"ack_id"]) != link.identifier:
+            status = yield from wait_reply(link, dict)
+        assert status[b"ack_code"] == b"2"
+        finished.append("refused")
+
+    board = Board(image, nm)
+    assert not running_application(board, refused, armed=False)
+    assert board.read(STAGING) == 0xffffffff
+
+    def hot(link):
+        link.command("UPDATE", len(update))
+        status = yield from wait_reply(link, dict)
+        while int(status[b"ack_id"]) != link.identifier:
+            status = yield from wait_reply(link, dict)
+        assert status[b"ack_code"] == b"4"
+        finished.append("hot")
+
+    board = Board(image, nm)
+    board.thermistor_adc = 3524  # 55 °C
+    assert not running_application(board, hot)
+    assert board.read(STAGING) == 0xffffffff
+
+    def abandoned(link):
+        for bad in (0, 40, len(update) + 1, FLASH_END - STAGING + 4):
+            link.command("UPDATE", bad)
+            status = yield from wait_reply(link, dict)
+            while int(status[b"ack_id"]) != link.identifier:
+                status = yield from wait_reply(link, dict)
+            assert status[b"ack_code"] == b"3", (bad, status)
+        link.command("UPDATE", len(update))
+        assert (yield from wait_reply(link, tuple)) == (0, 0)
+        link.block(0, update[:192])
+        assert (yield from wait_reply(link, tuple)) == (0, 192)
+        # An incomplete image is rejected, and telemetry returns.
+        link.command("INSTALL")
+        assert (yield from wait_reply(link, tuple)) == (2, 192)
+        assert (yield from wait_reply(link, dict))[b"ack_code"] == b"6"
+        # Silence and STOP both end a session.
+        link.command("UPDATE", len(update))
+        assert (yield from wait_reply(link, tuple)) == (0, 0)
+        assert (yield from wait_reply(link, dict, timeout=9000)) is None
+        assert (yield from wait_reply(link, dict, timeout=3000))
+        link.command("UPDATE", len(update))
+        assert (yield from wait_reply(link, tuple)) == (0, 0)
+        link.command("STOP")
+        assert (yield from wait_reply(link, dict, timeout=3000))
+        finished.append("abandoned")
+
+    board = Board(image, nm)
+    board.writable.append(staging)
+    assert not running_application(board, abandoned)
+    assert board.read(STAGING + 7 * 4) == 0xffffffff
+
+    def complete(link):
+        link.command("UPDATE", len(update))
+        assert (yield from wait_reply(link, tuple)) == (0, 0)
+        offset = 0
+        while offset < len(update):
+            data = update[offset:offset + 192]
+            if offset == 1920:  # Damaged on the wire: no reply, so the sender repeats it.
+                link.block(offset, data, damage=True)
+                assert (yield from wait_reply(link, tuple, timeout=500)) is None
+            if offset == 3840:  # The previous reply was lost: the old block comes again.
+                link.block(offset - 192, update[offset - 192:offset])
+                assert (yield from wait_reply(link, tuple)) == (0, offset)
+            if offset == 5760:  # A block from the future is not stored.
+                link.block(offset + 192, data)
+                assert (yield from wait_reply(link, tuple)) == (0, offset)
+            link.block(offset, data)
+            offset += len(data)
+            assert (yield from wait_reply(link, tuple)) == (0, offset)
+        link.command("INSTALL")
+        assert (yield from wait_reply(link, tuple)) == (1, len(update))
+        finished.append("complete")
+        while True:
+            yield
+
+    board = Board(image, nm)
+    board.writable.append(staging)
+    stage(board, b"\x5a" * (FLASH_END - STAGING), committed=False)  # Old contents must be erased.
+    assert running_application(board, complete)
+    assert finished == ["refused", "hot", "abandoned", "complete"]
+    assert not board.read(FAN_COMPARE)
+    header_free = update[:28] + struct.pack("<III", 0x54494D43, 0xffffffff, 0xffffffff) + update[40:]
+    assert bytes(board.cpu.mem_read(STAGING, len(update))) == header_free
+    board.cpu.mem_write(APPLICATION, b"\x00" * len(application))
+    assert run_boot_block(board) == "application"
+    assert bytes(board.cpu.mem_read(APPLICATION, len(application))) == application
 
 
 class GpioI2cSlave:
@@ -1492,6 +1791,11 @@ def main():
     after_disable.cpu.mem_write(JOURNAL, disabled)
     test_boot(after_disable)
     print("Experimental menu, save and reset on both UART changes, and pin ownership after reboot passed.")
+    update = args.image.with_suffix(".ota").read_bytes()
+    test_boot_block(args.image, args.nm, update)
+    print("Boot block: install, resume after five power cuts, damaged and incomplete images passed.")
+    test_update_transfer(args.image, args.nm, update)
+    print("UART update: permission, hot heater, range, abandoned sessions, damaged and repeated blocks, full transfer and install passed.")
 
 
 if __name__ == "__main__":

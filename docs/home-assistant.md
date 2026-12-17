@@ -1,15 +1,15 @@
 # Home Assistant and ESPHome integration
 
-See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update design](remote-firmware-update.md). Published baseline R3 (experimental, software tests passed). The GD32 update entity remains planned.
+See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R6 (experimental, software tests passed).
 
-## Architecture and setup (R3)
+## Architecture and setup
 
 The GD32 owns the drying state machine, heater regulation, fan, vent, rotation, watchdog and safety. ESPHome is a local native-API gateway; Home Assistant displays the actual state and sends validated requests. No MQTT or cloud service is required. ESP/HA outages do not stop an autonomous running cycle.
 
 1. Install the matching fork GD32 SD package according to upstream instructions, only after hardware revision and safety checks. Enable UART in Settings > Experimental and restart.
 2. Use D1 Mini (ESP8266) or ESP32-C3. In normal UART mode PA14/CLK is dryer TX to GPIO5 (D1 on D1 Mini); PA13/DIO is dryer RX from GPIO4 (D2). Use an appropriate galvanically isolated 3.3 V TTL interface and verified supply. Do not assume the header can supply ESP Wi-Fi peaks, or that its ground is isolated from mains. Program the ESP while disconnected from the dryer; avoid USB backfeed. RST is not required for UART.
-3. Copy ONE board YAML (`esphome/elegoo-h1-ht-d1-mini.yaml` or `esphome/elegoo-h1-ht.yaml`) plus `h1ht-common.yaml` and `h1ht_protocol.h` to the ESPHome config directory (often /config/esphome). Keep both support files beside the device YAML. Do not register both board YAMLs for the same appliance name.
-4. Configure private `secrets.yaml`: wifi_ssid, wifi_password, dryer_api_key (unique 32-byte base64), dryer_ota_password. Use ESPHome Device Builder in HA to validate, compile and install. Add the discovered ESPHome device in Settings > Devices & services. Do not expose native API, OTA or debug services to the public Internet.
+3. Copy ONE board YAML (`esphome/elegoo-h1-ht-d1-mini.yaml` or `esphome/elegoo-h1-ht.yaml`) to the ESPHome config directory (often /config/esphome). It loads everything else from GitHub. Do not register both board YAMLs for the same appliance name.
+4. In the private `secrets.yaml` set wifi_ssid, wifi_password, dryer_api_key (unique 32-byte base64) and dryer_ota_password. Use ESPHome Device Builder in HA to validate, compile and install. Add the discovered ESPHome device in Settings > Devices & services. Do not expose native API, OTA or debug services to the public Internet.
 5. Check UART online, protocol version, temperatures, RH and diagnostics before using commands. Enable Allow remote start locally; R3 stores this permission in the GD32 journal, so normal reboot, STOP and faults do not clear it. A firmware installation or factory reset may erase settings; verify permission after updating. Secure the spool before disabling its reminder if remote START is required. Leave lid detection and standard thermal limits enabled.
 
 ## Entity inventory (R2 published)
@@ -27,6 +27,7 @@ Names below are display names from the YAML; HA entity IDs depend on device nami
 | Program numbers | Target temperature (45–85 C, 5 C steps), Drying duration (30–5760 min, 30 min steps), Humidity target (0–99%), Humidity hold (30 min increments) |
 | Hardware numbers | Manual fan duty (0–100%), Rotation speed (50–100%, 25% steps), Rotation runs per interval (1–5) |
 | Energy | Nominal heater power for estimate (0 disables estimate), Estimated heater power, Estimated heater energy |
+| Firmware | Dryer firmware (update), Dryer firmware status |
 
 Setpoint values are read back from GD32, not accepted optimistically. Controls are generally available only on Home, idle/normal manual pause, subject to interlocks; fan and spool settings have specific restrictions. R2 STOP can preempt an outstanding request but does not clear thermal faults. A timeout is an unknown command outcome, not proof of failure; inspect actual state, no automatic retry.
 
@@ -63,30 +64,14 @@ The GD32 already controls PD13 backlight on/off. LCD controller logic and touch 
 
 The climate component will mirror chamber temperature, GD32 target and actual heating activity; setpoint changes must call validated program commands without starting heat. Explicit start/stop and actual state remain authoritative. Do not use a generic ESPHome thermostat to directly control the PTC. Define state mapping, availability, fault handling and synchronization tests before implementation.
 
-## Planned GD32 firmware Update entity
+## Dryer firmware Update entity (R6)
 
-Two distinct update paths must remain visible:
-- **ESPHome Firmware:** standard ESP OTA, compiled by owner in Home Assistant.
-- **Dryer MCU Firmware:** proposed custom `h1ht_updater` external component, manually installed signed GD32 app only, no ESP recompilation for ordinary GD32 releases once the updater exists.
+Two separate updates exist:
 
-Expose installed/latest version, notes/release URL, install progress, update stage, blocked reason, last result, and recovery-needed diagnostic. No update entity exists in R2/R3. Check updates periodically (proposed 6 h) without automatic installation. Availability and compatibility must be derived from authenticated manifest and verified board ID. Installation requires locally authorized maintenance and confirmed safe idle/cooled state. Block drying/control while programming, including auto-start; prevent simultaneous ESP OTA or restart. If download fails, leave dryer unchanged; after destructive interruption, remain in safe recovery, require explicit retry with authenticated image. Do not resume a drying cycle after firmware update.
+- **ESPHome firmware:** standard ESPHome OTA, compiled in Home Assistant.
+- **Dryer firmware:** the Update entity sends the dryer image contained in the ESPHome firmware to the GD32. Dryer firmware status shows the stage, the reason for a refusal and the result.
 
-ESPHome proposed config (design, not working YAML until component exists):
-
-```yaml
-# Illustrative interface, not currently implemented
-h1ht_updater:
-  uart_id: dryer_uart
-  swclk_pin: GPIO5
-  swdio_pin: GPIO4
-  reset_pin: GPIO14
-  update_interval: 6h
-  auto_update: false
-  update:
-    name: "Dryer MCU Firmware"
-```
-
-Use a dedicated programmer backend and exclusive hardware ownership, not two components driving the same pins. If ESP8266 resource/HTTPS/staging limits are exceeded, use an authenticated trusted LAN staging service or ESP32-C3; do not disable certificate/signature verification. Refer to the [full update design](remote-firmware-update.md) for hardware and release gates.
+A new dryer release therefore needs an ESPHome update first. Installation is always manual and takes about 6 minutes. While it runs, other commands are refused; Stop drying cancels the transfer. The entity stays unknown until a dryer with R6 or later reports its build. See [remote update](remote-firmware-update.md) for conditions and recovery.
 
 ## Validation checklist
 
@@ -95,4 +80,4 @@ Use a dedicated programmer backend and exclusive hardware ownership, not two com
 - [ ] Compare HA values against touchscreen; confirm no commands on reconnect, valid CRC/readback under Wi-Fi load.
 - [ ] Confirm start safety gating, local/remote STOP, lid/fault behavior and timeout handling.
 - [ ] Confirm R3 persistence, rotation and power-cut recovery on the appliance.
-- [ ] Qualify updater on spare board with heater disconnected; only then supervised appliance trials.
+- [ ] Qualify the dryer update with the heater disconnected; only then supervised appliance trials.

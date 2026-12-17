@@ -151,6 +151,7 @@ int main(int argc, char* argv[]) {
     tap(ui, 195, 184, Action::editTemperature);
     tap(ui, 390, 184, Action::editCustom);
 
+    cycle.settings.rotation = Rotation::interval;  // Off by default since R3.
     pixelsFlushed = flushWindows = 0;
     ui.show(Page::options, cycle);
     ui.update(cycle, sample);
@@ -240,7 +241,8 @@ int main(int argc, char* argv[]) {
     ui.show(Page::options, cycle);
     tick();
     assert(hasLabel(lv_scr_act(), "Auto") && hasLabel(lv_scr_act(), "Pause to change options"));
-    for (int row = 0; row < 5; ++row) tapOption(row, Action::none);
+    // Rotation stays adjustable while drying since R3.
+    for (int row = 0; row < 5; ++row) tapOption(row, row == 3 ? Action::rotate : Action::none);
     ui.show(Page::fanControl, cycle);
     tick();
     assert(hasLabel(lv_scr_act(), "Automatic"));

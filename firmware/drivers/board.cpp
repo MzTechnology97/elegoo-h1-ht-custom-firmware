@@ -3,6 +3,7 @@
 
 extern "C" {
 extern std::uint32_t _stack_top;
+extern const std::uint32_t _vectors[];
 extern std::uint32_t _data_start;
 extern std::uint32_t _data_end;
 extern std::uint32_t _data_load;
@@ -174,7 +175,7 @@ void initialize() {
             reg(rcu) &= ~pllEnable;
         }
     }
-    reg(0xe000ed08) = 0x08008000;
+    reg(0xe000ed08) = reinterpret_cast<std::uintptr_t>(_vectors);
     for (unsigned index = 0; index < 3; ++index) {
         reg(0xe000e180 + index * 4) = 0xffffffffu;
         reg(0xe000e280 + index * 4) = 0xffffffffu;

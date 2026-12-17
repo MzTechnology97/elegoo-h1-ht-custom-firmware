@@ -51,26 +51,33 @@ std::uint32_t read(unsigned word) {
     return board::reg(wordAddress(word));
 }
 
-bool program(unsigned word, std::uint32_t value) {
-    if (word >= 2 * pageWords || read(word) != 0xffffffffu) return false;
+bool programWord(std::uint32_t target, std::uint32_t value) {
+    if (board::reg(target) != 0xffffffffu) return false;
     if (value == 0xffffffffu) return true;
     if (!unlock()) return false;
     board::reg(control) = 1u;
-    board::reg(wordAddress(word)) = value;
-    return finish() && read(word) == value;
+    board::reg(target) = value;
+    return finish() && board::reg(target) == value;
 }
 
-bool erase(unsigned page) {
-    if (page >= 2 || !unlock()) return false;
-    const auto word = page * pageWords;
+bool erasePage(std::uint32_t target) {
+    if (!unlock()) return false;
     board::reg(control) = 1u << 1;
-    board::reg(address) = wordAddress(word);
+    board::reg(address) = target;
     board::reg(control) = (1u << 1) | (1u << 6);
     if (!finish()) return false;
     for (unsigned i = 0; i < pageWords; ++i) {
-        if (read(word + i) != 0xffffffffu) return false;
+        if (board::reg(target + i * 4) != 0xffffffffu) return false;
     }
     return true;
+}
+
+bool program(unsigned word, std::uint32_t value) {
+    return word < 2 * pageWords && programWord(wordAddress(word), value);
+}
+
+bool erase(unsigned page) {
+    return page < 2 && erasePage(wordAddress(page * pageWords));
 }
 
 }  // namespace h1::cold::journalFlash

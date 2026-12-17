@@ -9,6 +9,7 @@
 #include "humidity_sensor.hpp"
 #include "storage.hpp"
 #include "uart.hpp"
+#include "updater.hpp"
 
 #include <cstring>
 
@@ -17,6 +18,7 @@ namespace {
 
 constexpr unsigned drawRows = 24;
 constexpr std::uint32_t thermistorPeriodMs = 200;
+constexpr int updateMaxHeaterTenths = 500; // The fan stops while an update is installed.
 lv_color_t pixels[board::screenWidth * drawRows];
 lv_disp_draw_buf_t drawBuffer;
 lv_disp_drv_t displayDriver;
@@ -328,6 +330,7 @@ public:
         ui_.update(cycle_, sensors_.values());
         if (cycle_.settings.uartEnabled) {
             const auto& reading = sensors_.values();
+            if (cycle_.phase() != Phase::idle || test_.active()) updater::cancel();
             uart::update(now, {reading.chamberHundredths, reading.thermistorHundredths, inputs.humidityTenths,
                                reading.chamberValid, reading.thermistorValid, inputs.lidOpen, hardware::telemetry(),
                                cycle_.settings.targetCelsius(), cycle_.effectiveSeconds(), cycle_.phase(),
@@ -338,6 +341,13 @@ public:
                                cycle_.settings.rotationSpeed, cycle_.settings.rotationRuns,
                                cycle_.settings.displayEconomy, backlightOn});
             if (uart::takeMessagesChanged() && page_ == Page::uartMessages) showUartMessages();
+            if (updater::installing() && uart::idle()) {
+                // The image is already committed, so a failed settings save must not stop the restart.
+                save();
+                hardware::emergencyOff();
+                silence();
+                board::restart();
+            }
         }
         if (page_ == Page::selfTest) ui_.updateTest(test_);
         if (page_ == Page::graph) ui_.updateChart(currentHistory_, cycle_.settings.fahrenheit);
@@ -491,6 +501,7 @@ private:
         using remote::Verb;
         if (command.verb == Verb::stop) {
             hardware::inhibitHeat();
+            updater::cancel();
             // Cancel diagnostics safely, but do not clear a fault or automatically resume a lid pause.
             if (test_.active()) { cancelTest(now); go(Page::diagnostics); return Result::ok; }
             if (cycle_.notice() != Notice::none && cycle_.notice() != Notice::lid) return Result::unsafe;
@@ -500,6 +511,12 @@ private:
         }
         if (test_.active() || page_ == Page::boot || page_ == Page::powerOnWait) return Result::busy;
         if (cycle_.notice() != Notice::none) return Result::unsafe;
+        if (command.verb == Verb::install) {
+            if (command.arg) return Result::range;
+            if (!updater::active()) return Result::busy;
+            hardware::inhibitHeat();
+            return updater::commit() ? Result::ok : Result::failed;
+        }
         if (command.verb == Verb::display) {
             if (command.arg > 1) return Result::range;
             if (retrySave_) return Result::busy;
@@ -517,6 +534,12 @@ private:
             return Result::ok;
         }
         if ((page_ != Page::home || retrySave_) && !(command.verb == Verb::rotation && !command.arg && cycle_.running())) return Result::busy;
+        if (command.verb == Verb::update) {
+            if (cycle_.phase() != Phase::idle) return Result::busy;
+            if (!cycle_.settings.remoteArmed) return Result::local_confirmation;
+            if (!inputs.thermistorValid || inputs.thermistorTenths > updateMaxHeaterTenths) return Result::unsafe;
+            return updater::begin(command.arg, now) ? Result::ok : Result::range;
+        }
         if (command.verb == Verb::start || command.verb == Verb::resume) {
             const auto expected = command.verb == Verb::start ? Phase::idle : Phase::paused;
             if (cycle_.phase() != expected) return Result::busy;

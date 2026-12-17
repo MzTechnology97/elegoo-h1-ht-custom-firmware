@@ -1,8 +1,8 @@
 # ELEGOO H1 HT Custom Firmware
 
-> **MzTechnology97 fork - experimental ESPHome remote control.** Published firmware baseline: Beta 0.21-R3. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
+> **MzTechnology97 fork - experimental ESPHome remote control.** Current fork revision: Beta 0.21-R6, with dryer firmware updates over Wi-Fi. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
 
-**Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 remote update design](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
+**Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 firmware update over Wi-Fi](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
 
 An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get more control over your drying cycles, create custom filament profiles, and monitor temperature and humidity directly from the built-in touchscreen.
 
@@ -170,8 +170,9 @@ make package
 | `make test` | Run host cycle and journal tests. |
 | `make preview` | Run the LVGL interface on the host and generate PPM screenshots. |
 | `make package` | Build and package the microSD firmware update. |
+| `make release` | Also place the update image in the ESPHome component. |
 
-The build produces `firmware/build/ELEGOO_H1_HT_Beta_0.21.zip`.
+The build produces `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R6.zip`.
 
 <details>
 <summary><strong>Advanced build options and hardware compatibility</strong></summary>

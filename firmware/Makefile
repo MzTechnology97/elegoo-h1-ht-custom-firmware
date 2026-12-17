@@ -7,11 +7,11 @@ ifneq ($(TOUCH_I2C_ADDRESS),)
 override BUILD := $(BUILD)/touch-$(TOUCH_I2C_ADDRESS)
 endif
 TARGET := $(BUILD)/h1ht-beta-0.21
-PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_0.21_Remote-R3.zip
+PACKAGE ?= $(BUILD)/ELEGOO_H1_HT_Beta_0.21_Remote-R6.zip
 LVGL_DIR ?= ../lvgl
 NEWLIB_SYSROOT ?=
 REFERENCE := drivers
-APP := app.cpp ui.cpp cold_outputs.cpp cycle.cpp service.cpp fan_warmup.cpp storage.cpp journal_flash.cpp uart.cpp
+APP := app.cpp ui.cpp cold_outputs.cpp cycle.cpp service.cpp fan_warmup.cpp storage.cpp journal_flash.cpp uart.cpp updater.cpp boot.cpp
 HAL := board.cpp i2c.cpp sensors.cpp humidity_sensor.cpp vent_control.cpp heat_control.cpp $(patsubst $(REFERENCE)/%,%,$(wildcard $(REFERENCE)/hal/*.cpp))
 LVGL_C := $(shell cd "$(LVGL_DIR)" 2>/dev/null && find src -name '*.c' | LC_ALL=C sort)
 LV_CONF := -I. -isystem $(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE
@@ -31,7 +31,7 @@ ARM_OBJECTS := $(addprefix $(BUILD)/app/,$(APP:.cpp=.o)) \
                $(addprefix $(BUILD)/lvgl/,$(LVGL_C:.c=.o))
 HOST_LVGL := $(addprefix $(BUILD)/host/,$(LVGL_C:.c=.o))
 
-.PHONY: all check-lvgl package test preview
+.PHONY: all check-lvgl package release test preview
 all: $(TARGET).bin
 
 check-lvgl:
@@ -45,6 +45,9 @@ $(BUILD)/app/%.o: %.cpp | check-lvgl
 $(BUILD)/hal/%.o: $(REFERENCE)/%.cpp
 	@mkdir -p $(@D)
 	$(CROSS)g++ $(ARM_CPP) -MMD -MP -c $< -o $@
+
+# The boot block cannot call memcpy or memset: they live in the area it replaces.
+$(BUILD)/app/boot.o: private ARM_CPP += -fno-builtin -fno-tree-loop-distribute-patterns
 
 ifneq ($(TOUCH_I2C_ADDRESS),)
 $(BUILD)/hal/hal/touchscreen.o: private ARM_CPP += -DH1_TOUCH_I2C_ADDRESS=$(TOUCH_I2C_ADDRESS)
@@ -67,7 +70,11 @@ $(TARGET).bin: $(TARGET).elf
 	$(CROSS)objcopy -O binary $< $@
 
 package: $(TARGET).bin
-	python3 package.py "$<" "$(PACKAGE)"
+	python3 package.py "$<" "$(PACKAGE)" "$(TARGET).ota"
+
+# Put the image where the ESPHome component embeds it. Commit the result to release it.
+release: package
+	cp "$(TARGET).ota" ../esphome/components/h1ht_updater/firmware.ota
 
 HOST_CYCLE_SOURCES := cycle_test.cpp cycle.cpp service.cpp fan_warmup.cpp storage.cpp \
                       $(addprefix $(REFERENCE)/,heat_control.cpp humidity_sensor.cpp sensors.cpp vent_control.cpp)

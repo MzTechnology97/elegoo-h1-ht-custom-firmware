@@ -1,93 +1,70 @@
-# GD32 remote firmware update feasibility (design only)
+# GD32 firmware update over Wi-Fi (R6)
 
-## Current facts
-The SPA001-MB V1.2 has a GD32F303VET6 (512 KiB flash, 64 KiB SRAM). The custom firmware runs at 0x08008000. The existing ESPHome UART uses SWD pins PA14 (dryer TX) and PA13 (dryer RX) at 9600 8N1. UART mode deliberately disables SWJ. The stock loader is reserved at 0x08000000–0x08007FFF; the journal is 0x08047000–0x08047FFF. The upper 224 KiB (0x08048000–0x0807FFFF) is not used by the current linker layout. The R3 raw image is about 235,200 bytes (230 KiB), larger than this free area (229376 bytes). A full raw A/B scheme does not fit without changing the layout or reducing the image. Existing SD packages contain a padded binary extending across the journal; do not program that padded file over SWD. Only use the unpadded application binary and explicitly allowed application range.
+Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. Software and emulator tests pass; **it has not yet run on a real dryer**.
 
-The GD32 ROM USART0 bootloader is on PA9/PA10 (already fan tachometer and buzzer), not the header UART. BOOT configuration and additional wiring would be needed. No confirmed serial command to the original microSD loader is documented. The SD slot is on the mainboard; pin mapping and a safe filesystem writer have not been established.
+## Use
 
-References:
-- [GigaDevice AN053 hardware guide, sections 2.4 and 2.6](https://www.gd32mcu.com/data/documents/applicationNote/AN053%20GD32F30x_GD32F403%20Hardware%20Development%20Guide_Rev1.3.pdf)
-- [wireless-esp8266-dap](https://github.com/windowsair/wireless-esp8266-dap) and [blackmagic-espidf](https://github.com/walmis/blackmagic-espidf) demonstrate ESP8266 SWD probes. Neither is validated for this dryer or integrated with our ESPHome gateway.
+1. Install the R6 package once from microSD. Older firmware cannot receive updates over UART, and the microSD package remains the recovery route.
+2. Install the ESPHome firmware that contains the update component. See [ESPHome setup](../esphome/README.md).
+3. On the dryer, enable Settings > Experimental > Allow remote start and return to Home.
+4. In Home Assistant, open **Dryer firmware** and press Install. Allow about 6 minutes.
 
-## Preferred feasibility path: SWD, with a controlled reset
-Use the ESP as a dedicated, authenticated application-only programmer when an update is explicitly requested. Reuse PA13/PA14 (D2/D1 respectively), but in SWD mode PA14 is clock from the ESP and PA13 is bidirectional. Add access to NRST via an appropriate open-drain/reset circuit (e.g. a spare non-strap GPIO such as D5, subject to board and isolation checks). This is a proposed hardware change, not the current UART wiring. Never drive SWCLK while the GD32 UART TX is still driving PA14. A normal one-way UART isolator will not work for bidirectional SWD; engineer isolation or a suitable bidirectional interface, and verify power/backfeed and reset state. Do not expose debug access over a public network.
+The dryer image is part of the ESPHome firmware. For a later dryer release, press Update in ESPHome Device Builder first; then the Update entity offers the new dryer build. Nothing is installed automatically and no drying cycle starts after an update.
 
-Proposed sequence:
-1. Require idle, cooled dryer, no outstanding cycle, local maintenance permission and independent confirmation of heater/motor safe state. Do not halt a heating controller while its outputs are active.
-2. Stage and authenticate a board-specific firmware image and manifest on the ESP or trusted host, verify signature/hash/length/vector range. Check available ESP filesystem space; do not assume all 4 MiB is available.
-3. Disable UART, release pins to high impedance, assert/reset and connect under reset with verified SWD ownership and safe outputs. Validate chip identity and flash protection. Read and preserve journal, bootloader and a recovery image before destructive operations. Do not mass erase, modify option bytes or unlock read protection automatically.
-4. Program only the allowed application pages from 0x08008000 up to but not including 0x08047000. Verify readback against the authenticated image; fail closed on any mismatch. Preserve the stock loader and journal. The raw BIN is not the padded SD image.
-5. Release reset, restore UART only after the target is no longer in debug mode; check firmware version, watchdog, sensors, interlocks and valid telemetry. Do not auto-start drying as part of update. If programming is interrupted, keep the target safe and allow authenticated retry/recovery through SWD or physical SD.
-6. Physical validation: first use a spare/disconnected board with heater power physically isolated, then supervised appliance tests for pin contention, brownouts, output state during reset/halt, recovery after interruption and bootloader compatibility.
+The dryer accepts an update only while idle on Home, with remote start allowed, a valid heater sensor and a heater at 50 °C or less, because the fan stops during installation.
 
-An ESPHome OTA action updates the ESP itself only. A custom ESPHome component or separate programmer integration is needed for GD32 updates; no update action or flasher is enabled in R3.
+## How it works
 
-## Alternative: four-wire UART-only update
-A compressed staging image may fit in the unused 224 KiB, but this alone is not fail-safe. A persistent recovery updater, authenticated manifest, power-fail-safe progress journal and verified flash/RAM execution path would be required. The updater must survive partial application erasure and remain reachable after power loss; the stock loader behavior and upper-flash execution constraints need validation. A permanent SD card with a custom filesystem writer is another possibility, but not verified on this board. Do not replace the stock loader or add self-erasing update code until these prerequisites are proven.
-
-## Implementation status
-Feasibility review only; no GD32 flash operation, no change to the stock loader, no remote flasher installed, no automatic firmware update. Retain the SD recovery route.
-
-## ESPHome component and Home Assistant contract (proposed)
-
-Implement an optional external component in the fork, for example `esphome/components/h1ht_updater/`, with configuration validation/code generation, target-independent update state machine, GD32 SWD backend and host-side tests. The shared gateway must expose a UART suspend/resume interface and a maintenance lock. Do not have the UART logger/driver and SWD backend access pins concurrently. The ESP8266 has limited RAM: use bounded chunks, yield to Wi-Fi/watchdog, and use an adequately sized staging partition or trusted authenticated LAN host. Verify free heap and flash layout before download. Standard ESPHome OTA is independent; do not allow it to run simultaneously with a target update.
-
-A dedicated Home Assistant Update entity should report current and available GD32 build versions, release notes and URL, progress and state, last error, blocked reason and recovery requirement. Add separate diagnostic entities for programmer availability and update state. Poll signed metadata on a configurable cadence (initial proposal 6 h); do not auto-install. Manual install is subject to local maintenance authorization, a safe target and authenticated image. HA disconnection does not mean authorization to restart or enable heat. Explicit recovery/retry action must not reuse expired or unverified authorization. See [HA guide](home-assistant.md).
-
-### Release contract and versioning
-
-Publish GitHub Release assets from a reviewed tag, not arbitrary latest branch contents. Suggested assets:
-
-| Asset | Purpose |
+| Flash | Use |
 | --- | --- |
-| ELEGOO_H1_HT_Beta_0.21_Remote-Rx.zip | Conventional SD recovery/update package |
-| h1ht-application.bin | Raw, unpadded GD32 app |
-| manifest.json | Schema, version, board, flash bounds, byte size, SHA-256, compatibility, artifact URL |
-| manifest.sig | Detached digital signature over exact manifest bytes |
+| `0x08000000`, 32 KB | Stock microSD loader, never written |
+| `0x08008000`, 2 KB | Boot block, never written by an update over UART |
+| `0x08008800`, up to `0x08047000` | Application |
+| `0x08047000`, 4 KB | Settings journal, never written by an update |
+| `0x08048000`, 224 KB | Staging area for the compressed image |
 
-Use monotonic build numbers or explicit semantic ordering; never lexically compare version strings (R10 vs R9). The application must report its exact version/build and supported protocol/capability flags, not merely infer version from the UART protocol number. Example manifest shape (illustrative, no actual download or signature):
-```json
-{
-  "schema": 1,
-  "board": "SPA001-MB V1.2",
-  "mcu": "GD32F303VET6",
-  "version": "0.21-R6",
-  "build": 6,
-  "protocol_min": 3,
-  "application_base": "0x08008000",
-  "application_limit_exclusive": "0x08047000",
-  "image": "h1ht-application.bin",
-  "size": null,
-  "sha256": null,
-  "release_notes": "Release-specific changes"
-}
-```
-Real releases must have valid non-null length/hash and authenticated exact bytes; enforce board/chip compatibility, length and address checks, vector sanity, signed manifest, and anti-downgrade policy. Choose the signature algorithm after ESP8266 feasibility tests; prefer a standard asymmetric verification library, public key pinned in updater, signing key never stored in firmware or repository. TLS verification remains enabled; do not trust a hash fetched from the same untrusted source without signature verification. CI builds/tests GD32, generates raw/SD assets and manifest, signs through a protected release workflow with explicit approval. Avoid automatic signing on pull requests. Establish key rotation/revocation and explicitly authorized recovery policy.
+1. The running application erases the staging area and stores the LZ4-compressed image there. The installed firmware is unchanged, so this part can fail or stop at any time.
+2. On INSTALL the dryer checks the CRC-32 of the header and of the compressed data, marks the image as committed, saves its settings and restarts.
+3. The boot block unpacks the image over the application, checks its CRC-32 and marks it done. Outputs stay in their reset state and the screen stays dark, for about 15 seconds.
+4. If power fails during step 3, the boot block starts the unpacking again at the next power-on.
 
-### State machine and failure semantics
+The raw application does not fit twice in flash, so there is no automatic return to the previous version. If a correctly installed but faulty release does not start, restore the dryer from microSD.
 
-| State | Required behavior |
+### Image
+
+`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R6 = 6. Raise it in `firmware/version.hpp` for every release.
+
+### Protocol
+
+| Line | Meaning |
 | --- | --- |
-| IDLE / CHECK | Normal UART; check metadata without altering dryer |
-| AVAILABLE / BLOCKED | Offer manual update or explain incompatibility, busy state, hot target, lack of resources/permission |
-| STAGE / VERIFY | Download complete bounded image and authenticate before destructive operations; safe to cancel |
-| MAINTENANCE | Confirm no active/recovery cycle, safe temperature, outputs inhibited, independent safety mechanism and local maintenance authorization |
-| CONNECT / BACKUP | Release UART pins, verified reset/SWD ownership, read identity and preserve loader/journal/recovery image |
-| PROGRAM / VERIFY FLASH | Only app pages; bounded retries, readback; prevent heating and conflicting operations |
-| REBOOT / HEALTH CHECK | Restore UART safely, verify build identity/watchdog/sensor validity; never initiate drying |
-| COMPLETE | Report actual installed version; release maintenance only after health checks |
-| RECOVERY REQUIRED | After destructive failure, keep safe outputs independent of ESP, no ordinary operation; authorized retry or SD fallback |
+| `@<id>,UPDATE,<total bytes>*<CRC16>` | Open a session and erase the staging area |
+| `#<offset>,<base64 of up to 192 bytes>*<CRC16>` | One block |
+| `@<id>,INSTALL,0*<CRC16>` | Check, commit and restart |
+| `%<status>,<next offset>*<CRC16>` | Dryer reply: 0 receiving, 1 installing, 2 image rejected |
 
-Cancellation is safe before destructive work. After erasure, do not offer ordinary cancel-and-resume; transition to recovery. Persist minimal recovery metadata without excessive ESP flash writes. The target must remain safe even if ESP power is lost; a software flag or reset driven by an unpowered ESP is not sufficient. Validate a hardware-safe reset/hold strategy before implementation. If that cannot be proven, restrict updater to a physically isolated bench setup. An old application may already be erased; do not claim automatic rollback unless a complete verified recovery image and a tested recovery process exist.
+A refused UPDATE is acknowledged in telemetry with the usual `ack_code`. Telemetry pauses during a session. The reply always names the next wanted offset, so lost, damaged and repeated blocks correct themselves. A session ends after 10 seconds of silence or on STOP. Telemetry reports the installed build as `fw_build`.
 
-### Qualification matrix
+### Trust
 
-- Reject wrong board, MCU, incompatible protocol, out-of-range address, invalid vectors, forged signature, modified/truncated image, unauthorized downgrade.
-- Verify pin directions under UART operation, reset, debug connect and return to UART; no PA14 contention or unintended reset at ESP boot.
-- Measure safe heater, fan and motor state during halt/reset, watchdog expiry, ESP power loss and each failure stage; isolate heater power on bench.
-- Inject Wi-Fi/HA disconnect, insufficient storage/heap, ESP restart, target reset, power failure during erase/program/verify, corrupt metadata and retry.
-- Compare stock loader and journal before/after; verify no write outside approved region and successful SD fallback; preserve configuration if supported and test migration.
-- Verify signed release assets and displayed version match actual running firmware. Check native update progress and both board configs; owner compiles ESPHome in HA.
-- Only mark feature complete after real hardware qualification and documented recovery, not after compilation alone.
+The image is not signed. It reaches the dryer only inside the ESPHome firmware, which is protected by the ESPHome OTA password and the encrypted API, and compiled from this repository. CRCs detect damage, not tampering: anyone who can flash the ESP or reach the UART wires can install dryer firmware. Keep both off untrusted networks.
 
-See [roadmap](ROADMAP.md) for milestones and [ESPHome update documentation](https://esphome.io/components/update/) for the framework interface. This file is a design specification only.
+### Why not SWD
+
+The earlier design used the ESP as an SWD programmer. It needs an NRST wire, a bidirectional isolator, and halts the controller while its outputs may be active. The UART path avoids all three. SWD remains the way to repair the loader or boot block.
+
+## Verification
+
+Passed in software:
+
+- Boot block: installation, resume after five power cuts, damaged, uncommitted and blank images.
+- Dryer side: refusal without permission, with a hot heater, or with a wrong size; abandoned session; STOP; damaged, repeated and early blocks; complete transfer and installation.
+- The real ESPHome component against the emulated dryer firmware, including lost replies, up to the new build reported in telemetry.
+
+Still required on hardware, first with the heater disconnected:
+
+- [ ] First microSD installation of R6, start through the boot block, and the stock loader still working.
+- [ ] Complete update under real Wi-Fi load, with the D1 Mini software UART.
+- [ ] Power cuts during transfer and during installation.
+- [ ] Heater, fan and motor outputs while the boot block runs.
+- [ ] Settings kept after an update; recovery from microSD.

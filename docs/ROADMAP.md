@@ -1,6 +1,6 @@
 # MzTechnology97 fork — development roadmap
 
-Status: 2026-12-16. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 Wemos D1 Mini preferred for the first installation, ESP32-C3 also supported. This is an experimental fork, not a safety-certified product.
+Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 Wemos D1 Mini preferred for the first installation, ESP32-C3 also supported. This is an experimental fork, not a safety-certified product.
 
 ## Status and source of truth
 
@@ -19,7 +19,7 @@ Status: 2026-12-16. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R3 | Persistent permission, rotation off by default, independent switch, interrupted cycle recovery, display economy | Published; clean build, unit and emulator tests passed; physical validation pending |
 | R4 | Climate, named profile management, black box, diagnostics/energy refinements | Planned |
 | R5 | Adaptive drying, bounded maintenance mode, scheduling and notifications | Planned |
-| R6 | GD32 remote update through ESPHome/SWD, signed releases and recovery | Planned; design documented; can be developed in parallel after safety prerequisites |
+| R6 | GD32 firmware update over the existing UART, Home Assistant Update entity | Implemented; emulator and end-to-end software tests passed; physical validation pending |
 | R7 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
@@ -81,17 +81,18 @@ Numbers are proposed milestones, not release dates. Dependencies and hardware te
 - [ ] Bounded maintenance mode: lower temperature, humidity hysteresis, maximum on-time/total duration, safe lid/sensor/fan behavior, explicit opt-in; no indefinite experimental heating.
 - [ ] HA notifications and scheduled/preheat workflows with local authorization; no start on mere reconnection. Validate separately before enabling unattended automation.
 
-## R6 — GD32 update (planned, no flasher installed)
+## R6 — GD32 update over Wi-Fi (implemented, experimental)
 
-See [remote update feasibility](remote-firmware-update.md) and [Home Assistant integration](home-assistant.md).
+See [remote update](remote-firmware-update.md) and [Home Assistant integration](home-assistant.md). The update uses the existing UART wires instead of SWD and NRST; the reasons are in the first document.
 
-- [ ] R6.0 hardware proof: NRST open-drain, correct bidirectional SWD isolation, GPIO ownership, reset/halt output state, target ID and flash geometry; first with heater physically disconnected.
-- [ ] R6.1 programmer: read-only connect-under-reset, allowed address bounds, readback; test with spare board and recovery via original SD loader. No mass erase or automatic option-byte changes.
-- [ ] R6.2 release pipeline: raw app BIN and SD ZIP separately, version/build metadata, board ID, length/base/hash, signed manifest; CI tests and explicit release approval.
-- [ ] R6.3 ESPHome external component: download/staging, authenticated manifest verification, resource checks, exclusive UART/SWD/reset ownership, safe maintenance handshake, retry/recovery state machine.
-- [ ] R6.4 HA Update entity: separate ESP and dryer updates, installed/latest version, release notes, manual install, progress, blocked reason, result and explicit recovery action.
-- [ ] R6.5 fault injection: network interruption, power loss during staging/erase/write/verify, corrupt image, wrong board/signature, ESP reboot, insufficient flash/RAM; independent safe outputs and preserved journal/loader verified.
-- [ ] R6.6 supervised hardware qualification, documented recovery and migration procedure; retain SD fallback. Never auto-install or auto-start heat after update.
+- [x] R6.1 permanent 2 KB boot block: unpacks a committed image, resumes after power loss, never rewritten over UART. Loader and journal are outside every write range.
+- [x] R6.2 image: LZ4, board and format magic, build number, CRC-32; `make release` places it in the ESPHome component. No signature, because the image travels only inside the ESPHome firmware.
+- [x] R6.3 dryer receiver: idle on Home, local permission, valid sensor and heater at 50 °C or less; timeout and STOP.
+- [x] R6.4 ESPHome component `h1ht_updater` with a separate Update entity, progress, manual install, blocked reason and result.
+- [x] R6.5 fault injection in emulation: power cuts while unpacking, corrupt and incomplete images, lost and damaged blocks, abandoned transfer.
+- [x] Board YAML files load the shared configuration from GitHub, so Home Assistant needs one file. They no longer fail to compile on current ESPHome versions (the local `rh` value hid the `rh` sensor).
+- [x] UI tests adapted to the R3 rotation defaults; they had failed since R3.
+- [ ] R6.6 supervised hardware qualification: see the list in the update document. Never auto-install or auto-start heat after update.
 
 ## R7 — PrintBuddy (planned)
 
