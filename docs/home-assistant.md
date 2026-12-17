@@ -1,6 +1,6 @@
 # Home Assistant and ESPHome integration
 
-See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R7 (experimental, software tests passed).
+See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R8 (experimental, software tests passed).
 
 ## Architecture and setup
 
@@ -67,14 +67,14 @@ The GD32 already controls PD13 backlight on/off. LCD controller logic and touch 
 | Card | Dryer |
 | --- | --- |
 | Current temperature and humidity | Chamber readings; unknown while the dryer is offline |
-| Target, 45–100 °C in 5 °C steps | Program temperature, accepted while idle or manually paused. During print maintenance it changes the hold temperature at once. It never starts heat |
+| Target, 45–100 °C in 5 °C steps | Temperature of the **heater**, not of the chamber air, which stays well below it: about 63 °C with an 85 °C target in the first trial, so a filament that needs 80 °C air, such as PA6-CF, dries much more slowly than its data sheet says. Accepted while idle, manually paused and, since R8, during a cycle. During print maintenance it changes the hold temperature at once. It never starts heat |
 | Heat | Starts the program, or resumes a pause or an interrupted cycle. Needs Allow remote start and the usual interlocks |
 | Off | Stops the cycle |
 | Heating / Idle / Off | Heater on / cycle open with the heater off, including a pause / no cycle |
 
 A single `climate.set_temperature` call with `hvac_mode: heat` only changes the temperature. Call `climate.set_hvac_mode` separately to start. While offline the card keeps its last mode, so also show Dryer UART online. Last command result gives the reason for a refusal.
 
-[home-assistant-card.yaml](home-assistant-card.yaml) (needs dryer firmware R7) is a complete dashboard section with Italian labels: status, temperature, humidity, actions valid in the current phase, program and history. It needs button-card from HACS; the other cards are built in. Check the entity IDs on your system.
+[home-assistant-card.yaml](home-assistant-card.yaml) (needs dryer firmware R8) is a complete dashboard section with Italian labels: status, temperature, humidity, actions valid in the current phase, program and history. It needs button-card from HACS; the other cards are built in. Check the entity IDs on your system.
 
 ## Dryer firmware Update entity (R6)
 
@@ -87,7 +87,9 @@ A new dryer release therefore needs an ESPHome update first. Installation is alw
 
 ## R7: no remote limits, print maintenance and smart storage
 
-Home Assistant can now do everything the dryer display can: temperatures up to 100 °C, non-stop drying, precision heat, spool speeds up to 200%. A remote target above 85 °C turns on the dryer's high-temperature setting by itself; that setting resets when the dryer restarts.
+Home Assistant can now do everything the dryer display can: temperatures up to 100 °C, non-stop drying, precision heat, spool speeds up to 200%. A remote target above 85 °C turns on the dryer's high-temperature setting by itself. Since R8 that setting stays on, also after a power loss, until you restore 85 °C on the display; a cycle that resumes by itself then also keeps its temperature above 85 °C. Keep targets at 90 °C or below: at about 95 °C the dryer's own thermostat appears to cut the heater.
+
+**Changing a running cycle (R8):** Target temperature and Drying duration also work while drying, here and on the display. The duration is the total, so time already done counts: a duration shorter than that ends the cycle. A new temperature keeps the time left and restarts Time at target. Other program settings still need a pause.
 
 **What remote commands still cannot override:** open lid, invalid sensors, over-temperature, vent faults, a self-test, the Allow remote start setting and an unacknowledged fault. Faults are acknowledged only on the display.
 

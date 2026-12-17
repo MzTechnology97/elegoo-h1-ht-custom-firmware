@@ -21,7 +21,8 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R5 | Adaptive drying, scheduling and notifications | Planned |
 | R6 | GD32 firmware update over the existing UART, Home Assistant Update entity | Implemented; emulator and end-to-end software tests passed; physical validation pending |
 | R7 | No remote limits, print maintenance, smart storage, Wi-Fi status on the display | Implemented; software tests passed; first physical trial done, qualification pending |
-| R8 | PrintBuddy integration and optional advanced workflows | Planned |
+| R8 | Temperature and duration changes during a cycle, temperature unlock kept after a restart | Implemented; software tests passed; physical trial pending |
+| R9 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 
@@ -108,7 +109,7 @@ Behavior: [Home Assistant integration](home-assistant.md#r7-no-remote-limits-pri
 - [x] First trial on the appliance: microSD installation, telemetry, remote start, Wi-Fi page and the first minutes at 85 °C.
 - [ ] Supervised trials on the appliance: above 85 °C, long maintenance, storage thresholds and real humidity readings.
 
-## R8 — PrintBuddy (planned)
+## R9 — PrintBuddy (planned)
 
 - [ ] Expose stable dryer state to PrintBuddy, map materials and readiness, notifications, user-approved programs.
 - [ ] Optional local integration/API; keep GD32 safety autonomous and avoid creating a second source of truth for control.

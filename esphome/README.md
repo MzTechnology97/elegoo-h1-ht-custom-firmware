@@ -1,6 +1,6 @@
 # H1 HT remote control (experimental)
 
-Fork of Beta 0.21 (R7) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
+Fork of Beta 0.21 (R8) for SPA001-MB V1.2. The GD32 remains responsible for heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network/serial gateway. No cloud or MQTT is required. This is development firmware, not a safety-certified product. Physical tests are required before routine use. Never operate an experimental heater unattended.
 
 ## Wiring
 

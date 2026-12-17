@@ -129,7 +129,7 @@ Se uno di questi controlli fallisce non passare alla fase 4: vedi la tabella dei
 
 ## Fase 4: prova dell'aggiornamento remoto
 
-Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda R7 sopra R7.
+Se l'asciugatore ha ancora R7, Home Assistant propone **R8**: usa il pulsante **Installa** di **Dryer firmware** al posto di quello del punto 2. Con R8 già installato Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda la stessa versione.
 
 Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
 
@@ -142,7 +142,7 @@ Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
 Controlla dopo il riavvio:
 
 - [ ] lo schermo si è davvero spento e riacceso (la versione è la stessa, quindi è la prova che ha installato);
-- [ ] **Settings > About** mostra Beta 0.21-R7;
+- [ ] **Settings > About** mostra Beta 0.21-R8;
 - [ ] UART, Allow remote start e profili sono rimasti;
 - [ ] nessun ciclo è partito e il riscaldatore è spento.
 
@@ -154,7 +154,7 @@ Sempre accanto all'asciugatore, in quest'ordine:
 
 1. Un ciclo normale a 50 °C, avviato e fermato da Home Assistant.
 2. **Mantenimento stampa** per almeno un'ora: controlla che la bobina non si ammorbidisca.
-3. Un ciclo sopra 85 °C, salendo di 5 °C alla volta, senza bobina. Mai provato finora: se senti odori o vedi parti che si deformano, ferma e stacca la spina.
+3. Un ciclo a 90 °C, senza bobina. Non salire oltre: a circa 95 °C sembra scattare il termostato del riscaldatore. Se senti odori o vedi parti che si deformano, ferma e stacca la spina.
 4. Per ultima la **conservazione intelligente**. Scalda da sola, anche quando non ci sei: attivala solo se le prove precedenti sono andate bene. Guarda l'umidità che il sensore segna a bobina asciutta e imposta una soglia più alta.
 
 ## Prima prova reale
@@ -167,9 +167,10 @@ Sempre accanto all'asciugatore, in quest'ordine:
 | Dati in Home Assistant | Temperature, umidità, ventola, sportello e prese d'aria ricevuti |
 | Avvio da Home Assistant | Riuscito, ciclo continuo a 55 °C |
 | Riscaldamento a 85 °C | Primi 6 minuti e mezzo: riscaldatore al massimo a 85,3 °C, camera da 36 a 56 °C, umidità dal 23% al 12,5%, nessun errore |
-| Alimentazione dai 3,3 V | Nessun riavvio spontaneo del D1 Mini in circa 17 minuti (due periodi da 8 e 9), anche con il riscaldatore acceso |
+| Alimentazione dai 3,3 V | Nessun riavvio spontaneo del D1 Mini in circa 30 minuti (tre periodi da 8, 9 e 14), anche con il riscaldatore acceso |
+| Target a 100 °C | Non raggiunto: per due volte il riscaldatore è arrivato a circa 95 °C e poi è sceso, la prima fino a 77 °C, con il calore ancora richiesto. Probabilmente scatta il suo termostato: **resta a 90 °C o meno** |
 | Pagina **Wi-Fi module** | Mostra rete, indirizzo e segnale |
-| Messaggi persi | Circa uno su cinque, per un errore nel D1 Mini. Corretto e provato in simulazione, **non ancora** sull'asciugatore |
+| Messaggi persi | Circa uno su cinque, per un errore nel D1 Mini. Corretto: la perdita ogni 5 secondi è sparita anche sull'asciugatore |
 
 ![Pagina Wi-Fi module sul display](images/wifi-module-page.jpg)
 

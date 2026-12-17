@@ -1525,7 +1525,11 @@ def test_remote_control(image, nm):
         status = yield from ask("START")
         assert (status["phase"], status["mode"], status["precise"], status["rot_speed"]) == ("2", "0", "1", "200")
         yield from ask("NONSTOP", 1, code=2)
-        yield from ask("TEMP", 60, code=2)
+        yield from ask("PROFILE", 3, code=2)
+        status = yield from ask("TEMP", 60)
+        assert (status["phase"], status["target_C"]) == ("2", "60")
+        status = yield from ask("TIME", 60)
+        assert status["phase"] == "2" and 3500 < int(status["remaining_s"]) <= 3600
         yield from ask("STOP")
         # Switching maintenance on replaces the program, and a new start gives the program back.
         yield from ask("PROFILE", 8)

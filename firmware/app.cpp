@@ -241,6 +241,8 @@ public:
             const bool warmup = cycle_.phase() == Phase::drying && heatBudget > 0 &&
                                 inputs.filteredChamberTenths <= targetTenths - 50 && thermistor <= targetTenths - 60;
             const bool energized = heatingPermitted && !inputs.ventFaults && heat && hardware::heaterActive();
+            if (target < monitoredTarget_) heatMonitor_.reset(); // The heater now cools on purpose.
+            monitoredTarget_ = target;
             if (heatMonitor_.update(now, thermistor, energized)) {
                 cycle_.thermostatFault(now);
                 hardware::inhibitHeat();
@@ -603,7 +605,8 @@ private:
             if (page_ == Page::spoolRotation) go(page_);
             return Result::ok;
         }
-        if (!cycle_.optionsEditable()) return Result::busy;
+        const bool live = command.verb == Verb::temperature || command.verb == Verb::duration;
+        if (!(live ? cycle_.programEditable() : cycle_.optionsEditable())) return Result::busy;
         auto program = cycle_.settings.program();
         const auto arg = command.arg;
         switch (command.verb) {
@@ -643,8 +646,10 @@ private:
         case Verb::hold: program.humidityHoldMinutes = arg; break;
         case Verb::profile:
             if (arg == customProfile || !cycle_.settings.hasProfile(arg)) return Result::range;
-            cycle_.settings.setHighTemperature(arg >= firstSavedProfile &&
-                cycle_.settings.filaments[arg-firstSavedProfile].temperature > regularTemperatureLimit);
+            if (arg >= firstSavedProfile &&
+                cycle_.settings.filaments[arg-firstSavedProfile].temperature > regularTemperatureLimit) {
+                cycle_.settings.setHighTemperature(true);
+            }
             cycle_.selectProfile(arg);
             checkpoint_ = true;
             go(Page::home);
@@ -657,7 +662,7 @@ private:
             program.humidityHoldMinutes%customTimeStepMinutes ||
             (program.humidityHoldMinutes && (!program.humidity || program.humidityHoldMinutes >= program.minutes)))
             return Result::range;
-        cycle_.settings.setHighTemperature(program.temperature > regularTemperatureLimit);
+        if (program.temperature > regularTemperatureLimit) cycle_.settings.setHighTemperature(true);
         cycle_.selectCustom(program.temperature, program.minutes, program.humidity, program.humidityHoldMinutes);
         if (!cycle_.settings.program().matches(program)) return Result::failed;
         checkpoint_ = true;
@@ -767,6 +772,7 @@ private:
             break;
         case Page::unlock:
             if (!cycle_.cycleExists()) cycle_.settings.setHighTemperature(true);
+            checkpoint_ = true;
             go(Page::temperatureLimit);
             break;
         case Page::uartRestart: {
@@ -864,7 +870,7 @@ private:
     }
 
     bool applyDraft() {
-        if (!cycle_.optionsEditable()) return false;
+        if (!cycle_.programEditable()) return false;
         const auto selected = selectedProgram();
         if (selected.temperature == draft_.temperature && selected.minutes == draft_.minutes &&
             selected.humidity == draft_.humidity && selected.humidityHoldMinutes == draft_.humidityHoldMinutes) return false;
@@ -1029,7 +1035,7 @@ private:
             break;
         case Action::editTemperature:
         case Action::editCustom:
-            if (cycle_.optionsEditable()) {
+            if (cycle_.programEditable()) {
                 customReturn_ = page_;
                 draft_ = selectedProgram();
                 humidityDraft_ = draft_.humidity ? draft_.humidity : 20;
@@ -1225,6 +1231,7 @@ private:
         case Action::changeLimit:
             if (!cycle_.cycleExists() && cycle_.settings.highTemperature) {
                 cycle_.settings.setHighTemperature(false);
+                checkpoint_ = true;
                 go(Page::temperatureLimit);
             } else if (!cycle_.cycleExists()) {
                 go(Page::unlock);
@@ -1289,6 +1296,7 @@ private:
     Page profileNameReturn_ = Page::presets;
     Page logReturn_ = Page::settings;
     Page durationReturn_ = Page::custom;
+    unsigned monitoredTarget_ = 0;
     Page graphReturn_ = Page::diagnostics;
     Page networkReturn_ = Page::settings;
     Filament draft_{};

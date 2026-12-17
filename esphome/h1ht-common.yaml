@@ -49,6 +49,9 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: '0'
+  - id: queued_command
+    type: std::string
+    restore_value: false
   - id: sent_at
     type: uint32_t
     restore_value: false
@@ -215,7 +218,11 @@ uart:
           }
           // The ESP8266 software UART cannot receive while it sends, so use the pause after a telemetry line.
           static uint32_t network_at = 0;
-          if (millis() - network_at >= 4500) {
+          if (!id(queued_command).empty()) {
+            // A command that timed out meanwhile is dropped: it must not act later.
+            if (id(pending_id) && !id(dryer_firmware).busy()) id(dryer_uart).write_str(id(queued_command).c_str());
+            id(queued_command).clear();
+          } else if (millis() - network_at >= 4500) {
             network_at = millis();
             id(send_network).execute();
           }
@@ -275,7 +282,9 @@ script:
           id(pending_id)=token;
           id(sent_at)=millis();
           id(command_result).publish_state("Pending");
-          id(dryer_uart).write_array(reinterpret_cast<const uint8_t*>(packet.data()),packet.size());
+          id(queued_command).clear();
+          if (verb=="STOP") id(dryer_uart).write_str(packet.c_str()); // Never waits.
+          else id(queued_command)=packet;
   # The dryer display shows this. The dryer takes it without a reply.
   - id: send_network
     then:
@@ -507,7 +516,13 @@ binary_sensor:
   - platform: template
     id: ready
     name: "Remote start ready"
+# Tells a power dip from a crash when the gateway restarts on its own.
+debug:
+
 text_sensor:
+  - platform: debug
+    reset_reason:
+      name: "ESP reset reason"
   - platform: template
     id: phase
     name: "Dryer phase"

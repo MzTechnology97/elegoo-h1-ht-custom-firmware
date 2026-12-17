@@ -245,7 +245,7 @@ struct ScreenBuilder {
         ui.chamber_ = text(climate, "--", 62, 54, &lv_font_montserrat_24);
         ui.humidity_ = text(climate, "--", 251, 54, &lv_font_montserrat_24);
         const bool active = cycle.cycleExists();
-        const auto edit = active || cycle.nonStop() ? Action::none : Action::editCustom;
+        const auto edit = !cycle.programEditable() || cycle.nonStop() ? Action::none : Action::editCustom;
         char value[24];
         if (!cycle.nonStop() && cycle.settings.humidityTarget()) {
             lv_snprintf(value, sizeof value, "Goal %u%% RH", cycle.settings.humidityTarget());
@@ -253,7 +253,7 @@ struct ScreenBuilder {
         }
         targetTemperature(value, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         replace(homeTile(10, 145, Icon::thermometer, "Set temp",
-                         active ? Action::none : Action::editTemperature), value);
+                         cycle.programEditable() ? Action::editTemperature : Action::none), value);
         const char* timeLabel = cycle.mode() == Mode::maintenance ? "Maintenance" :
                                 cycle.mode() == Mode::storage ? "Storage run" : cycle.nonStop() ? "Non-stop" : cycle.settings.humidityTarget() ? "Max time" :
                                 active ? "Remaining time" : "Set time";
@@ -336,7 +336,7 @@ struct ScreenBuilder {
         ui.optionsEditable_ = cycle.optionsEditable();
         ui.optionsRunning_ = cycle.running();
         if (ui.optionsRunning_) {
-            auto* hint = text(root, "Pause to change options", 0, 0, &lv_font_montserrat_14, muted);
+            auto* hint = text(root, "Pause for more options", 0, 0, &lv_font_montserrat_14, muted);
             lv_obj_align(hint, LV_ALIGN_TOP_RIGHT, -16, 24);
         }
         beginList({10, 55, 378, 260});
@@ -345,8 +345,8 @@ struct ScreenBuilder {
         char target[24], time[24];
         targetTemperature(target, cycle.settings.targetCelsius(), cycle.settings.fahrenheit);
         duration(time, cycle.settings.durationSeconds());
-        row(74, "Temperature", ui.optionsEditable_ ? Action::editTemperature : Action::none, target);
-        row(148, "Time", ui.optionsEditable_ && !cycle.nonStop() ? Action::editCustom : Action::none,
+        row(74, "Temperature", cycle.programEditable() ? Action::editTemperature : Action::none, target);
+        row(148, "Time", cycle.programEditable() && !cycle.nonStop() ? Action::editCustom : Action::none,
             cycle.nonStop() ? "Non-stop" : time);
         row(222, "Spool rotation", (ui.optionsEditable_ || cycle.running()) ? Action::rotate : Action::none,
             rotationNames[static_cast<unsigned>(cycle.settings.rotation)]);
@@ -1059,7 +1059,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     case Page::unlock:
         panel(screen_, {38, 33, 404, 254}, rail, 12);
         text(screen_, "High temperature warning", 58, 54, &lv_font_montserrat_24, amber);
-        text(screen_, "Temperatures above 85 °C can damage filament, spools or dryer parts. Check material and spool ratings before use. The limit returns to 85 °C after restart.",
+        text(screen_, "Temperatures above 85 °C can damage filament, spools or dryer parts. Check material and spool ratings before use. The limit stays unlocked until you restore it.",
              58, 99, &lv_font_montserrat_16, ink, 361);
         b.button({171, 224, 126, 44}, "Cancel", Action::back);
         b.button({304, 224, 116, 44}, "Unlock", Action::confirm, true);

@@ -62,9 +62,9 @@ std::uint32_t fullCrc(std::uint32_t sequence, unsigned seconds, unsigned total, 
 
 Payload pack(const Settings& s, const FaultHistory& faults) {
     Payload data{};
-    // Bit 11 held the experimental temperature unlock in older firmware.
+    // Before R8 the temperature unlock in bit 11 lasted only until a restart.
     data[0] = s.profile | (s.fahrenheit ? 1u << 8 : 0u) | (s.rotation != Rotation::off ? 1u << 9 : 0u) |
-              (s.lidDetection ? 1u << 10 : 0u) |
+              (s.lidDetection ? 1u << 10 : 0u) | (s.highTemperature ? 1u << 11 : 0u) |
               (s.rotation == Rotation::continuous ? continuousRotation : 0u) |
               (s.soundMask << 12) | (s.volume << 16) | (s.displayTimeout << 24);
     data[1] = s.customTemperature | ((s.customMinutes / customTimeStepMinutes) << 8) |
@@ -107,7 +107,7 @@ Settings unpack(const Payload& data, FaultHistory& faults, bool powerOnSettings,
     s.rotation = data[0] & (1u << 9) ? Rotation::interval : Rotation::off;
     if (data[0] & continuousRotation) s.rotation = Rotation::continuous;
     s.lidDetection = data[0] & (1u << 10);
-    s.highTemperature = data[0] & (1u << 11); // Used only to interpret older cycle records.
+    s.highTemperature = data[0] & (1u << 11);
     s.soundMask = (data[0] >> 12) & 0xf;
     s.volume = (data[0] >> 16) & 0x7f;
     s.displayTimeout = data[0] >> 24;
@@ -307,6 +307,7 @@ SavedCycle Journal::load() {
         }
         if (page == page_) next_ = used;
     }
+    if (haveConfiguration_ && result.settings.highTemperature) return result;
     // Exposure at an experimental setpoint cannot qualify a cycle resumed at 85 °C.
     if (result.settings.targetCelsius() > regularTemperatureLimit ||
         result.settings.lastProgram.temperature > regularTemperatureLimit) {

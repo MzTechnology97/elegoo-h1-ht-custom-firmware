@@ -165,7 +165,7 @@ int main(int argc, char* argv[]) {
     assert(pixelsFlushed == 0 && flushWindows == 0);
     saveFrame(output, "options");
     assert(!hasLabel(lv_scr_act(), "Lid open detection"));
-    assert(!hasLabel(lv_scr_act(), "Pause to change options"));
+    assert(!hasLabel(lv_scr_act(), "Pause for more options"));
     const auto tapOption = [&ui](int index, Action action) {
         auto* list = lv_obj_get_child(lv_obj_get_child(lv_scr_act(), -1), -1);
         auto* row = lv_obj_get_child(list, index);
@@ -214,7 +214,7 @@ int main(int argc, char* argv[]) {
     assert(!hasLabel(lv_scr_act(), "Air 23.4 °C  |  0 min warm"));
     saveFrame(output, "running");
     tap(ui, 329, 269, Action::pause);
-    tap(ui, 428, 196, Action::none);
+    tap(ui, 428, 196, Action::editCustom);
     tap(ui, 424, 269, Action::stop);
     cycle.pause(800);
     pixelsFlushed = flushWindows = 0;
@@ -227,7 +227,7 @@ int main(int argc, char* argv[]) {
     tap(ui, 329, 269, Action::resume);
     ui.show(Page::options, cycle);
     tick();
-    assert(!hasLabel(lv_scr_act(), "Pause to change options"));
+    assert(!hasLabel(lv_scr_act(), "Pause for more options"));
     tapOption(0, Action::presets);
     tapOption(1, Action::editTemperature);
     tapOption(2, Action::editCustom);
@@ -240,9 +240,10 @@ int main(int argc, char* argv[]) {
     assert(cycle.start(900, ready) == StartResult::started);
     ui.show(Page::options, cycle);
     tick();
-    assert(hasLabel(lv_scr_act(), "Auto") && hasLabel(lv_scr_act(), "Pause to change options"));
-    // Rotation stays adjustable while drying since R3.
-    for (int row = 0; row < 5; ++row) tapOption(row, row == 3 ? Action::rotate : Action::none);
+    assert(hasLabel(lv_scr_act(), "Auto") && hasLabel(lv_scr_act(), "Pause for more options"));
+    // Temperature, time and rotation stay adjustable while drying.
+    constexpr Action whileDrying[]{Action::none, Action::editTemperature, Action::editCustom, Action::rotate, Action::none};
+    for (int row = 0; row < 5; ++row) tapOption(row, whileDrying[row]);
     ui.show(Page::fanControl, cycle);
     tick();
     assert(hasLabel(lv_scr_act(), "Automatic"));

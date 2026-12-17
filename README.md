@@ -1,6 +1,6 @@
 # ELEGOO H1 HT Custom Firmware
 
-> **MzTechnology97 fork - experimental ESPHome remote control.** Current fork revision: Beta 0.21-R7, with full remote control, print maintenance, smart storage and dryer firmware updates over Wi-Fi. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
+> **MzTechnology97 fork - experimental ESPHome remote control.** Current fork revision: Beta 0.21-R8, with full remote control, print maintenance, smart storage and dryer firmware updates over Wi-Fi. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
 
 **Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 firmware update over Wi-Fi](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
 
@@ -110,7 +110,7 @@ Experimental features are not a substitute for hardware safety protections.
 [Browse all screenshots](docs/images/)
 
 > [!CAUTION]
-> **Experimental maximum temperature override:** Increasing the maximum drying temperature beyond the factory limit may cause overheating, permanent hardware damage or render the dryer unusable (brick it). The internal bimetal thermal protection may temporarily cut power if it trips. Do not rely on this protection to prevent damage. This feature is not fully validated; keep the factory temperature limit for normal operation.
+> **Experimental maximum temperature override:** Increasing the maximum drying temperature beyond the factory limit may cause overheating, permanent hardware damage or render the dryer unusable (brick it). The internal bimetal thermal protection may temporarily cut power if it trips: on one dryer set to 100 °C it appeared to open at a heater reading of about 95 °C and close again at about 77 °C, over and over, so 95 and 100 °C were not usable. Do not rely on this protection to prevent damage. This feature is not fully validated; keep the factory temperature limit for normal operation.
 
 ## Installation
 

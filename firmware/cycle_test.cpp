@@ -376,7 +376,6 @@ void testPausedProgramEdits() {
     assert(cycle.start(0, ready) == StartResult::started && !cycle.optionsEditable());
     cycle.update(elapsed * 1000, ready);
     cycle.selectProfile(firstSavedProfile);
-    cycle.selectCustom(65, 90);
     assert(cycle.settings.custom() && cycle.settings.targetCelsius() == 55 && cycle.totalSeconds() == 120 * 60);
 
     cycle.pause(elapsed * 1000);
@@ -534,10 +533,10 @@ void testPowerOnPrograms() {
     assert(experimental.start(0, ready) == StartResult::started);
     experimental.stop();
     assert(journal.save(experimental.snapshot()));
-    Cycle locked(journal.load());
-    assert(locked.powerOnProgramProfile() == firstSavedProfile);
-    assert(locked.start(0, ready, StartTrigger::powerOn) == StartResult::started);
-    assert(locked.settings.profile == firstSavedProfile && locked.settings.targetCelsius() == 85);
+    Cycle reloaded(journal.load());
+    assert(reloaded.powerOnProgramProfile() == firstSavedProfile);
+    assert(reloaded.start(0, ready, StartTrigger::powerOn) == StartResult::started);
+    assert(reloaded.settings.profile == firstSavedProfile && reloaded.settings.targetCelsius() == 95);
 }
 
 void testPagePreparation() {
@@ -585,19 +584,18 @@ void testCustom() {
     assert(cycle.start(0, ready) == StartResult::started);
     cycle.update(3000, ready);
     assert(cycle.seconds() == 43197);
-    cycle.selectCustom(45, 30);
-    assert(cycle.settings.durationSeconds() == 43200);
     assert(journal.save(cycle.snapshot()));
 
     Cycle recovered(journal.load());
     assert(recovered.phase() == Phase::recovery && recovered.seconds() == 43197);
-    assert(!recovered.settings.highTemperature && recovered.settings.targetCelsius() == 85);
+    assert(recovered.settings.highTemperature && recovered.settings.targetCelsius() == 100);
     assert(recovered.settings.customTemperature == 100 && recovered.settings.customMinutes == 720);
+    recovered.stop();
+    recovered.selectProfile(0);
+    // The saved unlock does not hide an over-temperature from a regular program.
     auto hot = ready;
     hot.overTemperature = true;
     assert(recovered.start(0, hot) == StartResult::tooHot);
-    recovered.stop();
-    recovered.selectProfile(0);
     assert(recovered.seconds() == presetSeconds && recovered.settings.customMinutes == 720);
     recovered.selectCustom(45, 30);
     assert(recovered.start(100, ready) == StartResult::started);
@@ -633,9 +631,9 @@ void testExtendedCustomStorage() {
     assert(journal.save(saved));
     Journal reloaded;
     const auto restored = reloaded.load();
-    assert(restored.settings.targetCelsius() == 85 && restored.settings.customMinutes == 480);
-    assert(!restored.settings.highTemperature && restored.settings.customTemperature == 95);
-    assert(restored.seconds == 26000 && restored.effectiveSeconds == 0);
+    assert(restored.settings.targetCelsius() == 95 && restored.settings.customMinutes == 480);
+    assert(restored.settings.highTemperature && restored.settings.customTemperature == 95);
+    assert(restored.seconds == 26000 && restored.effectiveSeconds == 120);
 
     auto appendCrc = [](std::uint32_t crc, std::uint32_t word) {
         crc ^= word;
@@ -647,10 +645,9 @@ void testExtendedCustomStorage() {
     Journal oldConfig;
     saved.settings.lastProgram = {};
     assert(oldConfig.save(saved));
-    assert(!(flash[5] & (1u << 11)));
-    // Emulate an older full configuration with the unlock bit set and no last program.
+    assert(flash[5] & (1u << 11));
+    // The unlock in an older full configuration lasted only until a restart. This one has no last program.
     flash[0] = 0x48435433;
-    flash[5] |= 1u << 11;
     auto crc = erased;
     for (unsigned i = 1; i <= 3; ++i) crc = appendCrc(crc, flash[i]);
     for (unsigned i = 5; i < 5 + 2 + savedProfileCount * 5 + FaultHistory::capacity; ++i) {
@@ -893,6 +890,42 @@ void testHeat() {
     assert(cycle.start(0, ready) == StartResult::started);
     cycle.update(1800000, hot);
     assert(cycle.notice() == Notice::overTemperature && cycle.seconds() == 1);
+}
+
+void testProgramChangeWhileRunning() {
+    Cycle cycle;
+    cycle.selectCustom(85, 480);
+    assert(cycle.start(0, ready) == StartResult::started);
+    for (unsigned now = 1000; now <= 1800 * 1000; now += 1000) cycle.update(now, ready);
+    assert(cycle.running() && cycle.seconds() == 27000);
+
+    // A new temperature keeps the time left; above the limit it needs the unlock.
+    cycle.selectCustom(90, 480);
+    assert(cycle.settings.targetCelsius() == 85);
+    cycle.settings.setHighTemperature(true);
+    cycle.selectCustom(90, 480);
+    assert(cycle.running() && cycle.settings.targetCelsius() == 90 && cycle.seconds() == 27000);
+    assert(cycle.settings.lastProgram.temperature == 90);
+    // A new duration counts the time already done.
+    cycle.selectCustom(90, 120);
+    assert(cycle.running() && cycle.seconds() == 5400);
+    const auto saved = cycle.snapshot();
+    assert(saved.seconds == 5400 && saved.totalSeconds == 7200);
+    // One already exceeded ends the cycle.
+    cycle.selectCustom(90, 30);
+    cycle.update(1801 * 1000, ready);
+    assert(cycle.phase() == Phase::finished);
+
+    // Held temperatures are not drying programs, and other options still need a pause.
+    cycle.stop();
+    cycle.beginHold(50, false);
+    assert(cycle.start(0, ready) == StartResult::started && !cycle.programEditable());
+    cycle.selectCustom(70, 60);
+    assert(cycle.settings.targetCelsius() == 50 && cycle.settings.program().temperature == 90);
+    cycle.stop();
+    assert(cycle.start(0, ready) == StartResult::started);
+    cycle.selectProfile(0);
+    assert(cycle.settings.custom());
 }
 
 void testExperimentalTemperatureLimit() {
@@ -1264,8 +1297,8 @@ void testProfilesAndFaultHistory() {
     assert(journal.save(cycle.snapshot(), faults));
     const auto saved = journal.load();
     assert(!saved.settings.uartEnabled && saved.settings.filamentReminder);
-    assert(saved.settings.profile == firstSavedProfile + 7 && saved.settings.targetCelsius() == 85);
-    assert(!saved.settings.highTemperature && saved.settings.filament().temperature == 95);
+    assert(saved.settings.profile == firstSavedProfile + 7 && saved.settings.targetCelsius() == 95);
+    assert(saved.settings.highTemperature && saved.settings.filament().temperature == 95);
     assert(saved.settings.humidityTarget() == 27 && saved.settings.durationSeconds() == 18000);
     assert(saved.settings.volume == 40 && saved.settings.soundMask == soundError && saved.settings.displayTimeout == 4);
     assert(journal.faults().size() == 30 && journal.faults().code(0) == Notice::thermostat &&
@@ -1493,6 +1526,7 @@ int main() {
     testChamberCadence();
     testChamberRecovery();
     testHeat();
+    testProgramChangeWhileRunning();
     testExperimentalTemperatureLimit();
     testRecoveryAndJournal();
     testPagePreparation();

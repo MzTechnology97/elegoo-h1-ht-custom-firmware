@@ -131,9 +131,14 @@ SavedCycle Cycle::snapshot() const {
     return {settings, remaining, remaining ? totalSeconds_ : 0u, remaining ? effectiveSeconds() : 0u, blockRestart};
 }
 
-void Cycle::adjustPausedProgram(const DryingProgram& previous) {
-    if (phase_ != Phase::paused) return;
-    if (settings.dryingCelsius() != previous.temperature) effectiveMs_ = 0;
+void Cycle::adjustProgram(const DryingProgram& previous) {
+    if (phase_ != Phase::paused && !running()) return;
+    if (settings.dryingCelsius() != previous.temperature) {
+        effectiveMs_ = 0;
+        stableChamberMs_ = stableHumidityMs_ = 0;
+        heatStartedAt_ = lastTick_;
+    }
+    if (running() && !nonStop_) settings.lastProgram = settings.program();
     if (nonStop_) return;
 
     const unsigned duration = settings.durationSeconds();
@@ -146,7 +151,7 @@ void Cycle::selectProfile(unsigned profile) {
     const auto previous = settings.program();
     settings.profile = profile;
     if (settings.holdCelsius) settings.holdCelsius = settings.maintenanceCelsius();
-    adjustPausedProgram(previous);
+    adjustProgram(previous);
 }
 
 void Cycle::deleteProfile(unsigned slot) {
@@ -163,12 +168,12 @@ bool Cycle::saveProfile(unsigned slot, const Filament& item) {
     const auto previous = settings.program();
     settings.filaments[slot] = item;
     settings.profile = firstSavedProfile + slot;
-    adjustPausedProgram(previous);
+    adjustProgram(previous);
     return true;
 }
 
 void Cycle::selectCustom(unsigned temperature, unsigned minutes, unsigned humidity, unsigned humidityHoldMinutes) {
-    if (!optionsEditable()) return;
+    if (!programEditable()) return;
     if (!validProgram(temperature, minutes, humidity, humidityHoldMinutes) || temperature > settings.temperatureLimit()) return;
     const auto previous = settings.program();
     settings.profile = customProfile;
@@ -176,7 +181,7 @@ void Cycle::selectCustom(unsigned temperature, unsigned minutes, unsigned humidi
     settings.customMinutes = minutes;
     settings.customHumidity = humidity;
     settings.customHumidityHoldMinutes = humidityHoldMinutes;
-    adjustPausedProgram(previous);
+    adjustProgram(previous);
 }
 
 bool Cycle::canStartOnPowerOn() const {

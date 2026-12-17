@@ -270,14 +270,14 @@ cards:
       - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
       - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state_not: Idle}
 
-  # Programma: modificabile solo da fermo o in pausa.
+  # Programma: temperatura e durata anche durante il ciclo (da R8), il resto da fermo o in pausa.
   - type: heading
     heading: Programma
     heading_style: subtitle
     icon: mdi:tune
-    visibility: &editable
+    visibility: &live
       - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
-      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Paused, Finished]}
+      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Paused, Finished, Warm start, Drying]}
   - type: tile
     entity: select.elegoo_h1_ht_filament_profile
     name: Materiale
@@ -286,7 +286,9 @@ cards:
     features:
       - type: select-options
     grid_options: {columns: 12, rows: 2}
-    visibility: *editable
+    visibility: &editable
+      - {condition: state, entity: binary_sensor.elegoo_h1_ht_dryer_uart_online, state: "on"}
+      - {condition: state, entity: sensor.elegoo_h1_ht_dryer_phase, state: [Idle, Paused, Finished]}
   - type: tile
     entity: climate.3d_farm_elegoo_h1_ht_dryer
     name: Temperatura
@@ -295,7 +297,7 @@ cards:
     features:
       - type: target-temperature
     grid_options: {columns: 12, rows: 2}
-    visibility: *editable
+    visibility: *live
   - type: tile
     entity: number.elegoo_h1_ht_drying_duration
     name: Durata
@@ -304,7 +306,7 @@ cards:
       - type: numeric-input
         style: buttons
     grid_options: {columns: 12, rows: 2}
-    visibility: *editable
+    visibility: *live
   - type: tile
     entity: number.elegoo_h1_ht_humidity_target
     name: Umidità da raggiungere (0 = solo tempo)

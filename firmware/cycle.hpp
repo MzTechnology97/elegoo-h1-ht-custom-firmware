@@ -213,6 +213,8 @@ public:
     bool optionsEditable() const {
         return phase_ == Phase::idle || (phase_ == Phase::paused && notice_ == Notice::none);
     }
+    // A running cycle takes a new program; a held temperature is not one.
+    bool programEditable() const { return optionsEditable() || (running() && !settings.holdCelsius); }
     bool manualFanAvailable() const { return optionsEditable(); }
     unsigned manualFanDuty() const { return manualFan_; }
     unsigned seconds() const;
@@ -221,12 +223,13 @@ public:
 
 private:
     bool shouldReportOverTemperature(const Inputs& inputs) const {
-        return inputs.overTemperature && !settings.highTemperature;
+        // The unlock survives a restart, so only a target above the regular limit may come this close.
+        return inputs.overTemperature && settings.targetCelsius() <= regularTemperatureLimit;
     }
     void advance(std::uint32_t now);
     void suspend(std::uint32_t now, Notice reason);
     void finish(Completion completion);
-    void adjustPausedProgram(const DryingProgram& previous);
+    void adjustProgram(const DryingProgram& previous);
     void selectPowerOnProgram();
 
     Phase phase_ = Phase::idle;

@@ -129,7 +129,7 @@ The custom update ZIP contains only `ELEGOO_DryerBox.bin`, padded with `0xFF` to
 - **Type.** PTC assembly with a temperature-control switch **[ELEGOO]**.
 - **Feed.** Two cables from the power supply board's `OUT-L` / `OUT-N` terminals **[ELEGOO]**.
 - **Control.** On/off output on PB1 **[Firmware]**.
-- **Protections.** Overheat protection and fan-malfunction detection **[ELEGOO]**. The firmware stops heat at 100 °C on either sensor and raises `P03` when it suspects the thermostat has opened **[Firmware]**, [docs/beta-0.17.md](beta-0.17.md).
+- **Protections.** Overheat protection and fan-malfunction detection **[ELEGOO]**. The firmware stops heat at 100 °C on either sensor and raises `P03` when it suspects the thermostat has opened **[Firmware]**, [docs/beta-0.17.md](beta-0.17.md). With a 100 °C target on one dryer, the heater reading twice peaked at about 95 °C and fell to about 77 °C while heat stayed commanded, then rose again: the switch probably opens and closes at those readings. `P03` did not appear, because the heater recovered within two minutes **[Device]**.
 
 ### Fan
 
