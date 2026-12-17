@@ -242,12 +242,18 @@ int main(int argc, char* argv[]) {
     tick();
     assert(hasLabel(lv_scr_act(), "Auto") && hasLabel(lv_scr_act(), "Pause for more options"));
     // Temperature, time and rotation stay adjustable while drying.
-    constexpr Action whileDrying[]{Action::none, Action::editTemperature, Action::editCustom, Action::rotate, Action::none};
+    constexpr Action whileDrying[]{Action::none, Action::editTemperature, Action::editCustom, Action::rotate, Action::fanControl};
     for (int row = 0; row < 5; ++row) tapOption(row, whileDrying[row]);
     ui.show(Page::fanControl, cycle);
     tick();
-    assert(hasLabel(lv_scr_act(), "Automatic"));
-    tap(ui, 240, 155, Action::none);
+    ui.update(cycle, sample);
+    assert(hasLabel(lv_scr_act(), "Auto"));
+    cycle.setManualFan(100, false);
+    ui.update(cycle, sample);
+    tick();
+    assert(hasLabel(lv_scr_act(), "100%"));
+    saveFrame(output, "drying-fan");
+    tap(ui, 240, 155, Action::manualFan);
     cycle.stop();
 
     ui.show(Page::start, cycle);

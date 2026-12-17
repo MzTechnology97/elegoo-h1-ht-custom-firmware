@@ -28,7 +28,8 @@ void initialize() {
 }
 
 void setDutyPercent(unsigned percent) {
-    if (percent > 100) percent = 100;
+    // Without PWM edges this fan falls back to about 4500 rpm, against 6800 at 99%.
+    if (percent > 99) percent = 99;
     reg(timer + 0x34) = periodCounts * percent / 100;
 }
 

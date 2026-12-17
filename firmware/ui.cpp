@@ -350,8 +350,9 @@ struct ScreenBuilder {
             cycle.nonStop() ? "Non-stop" : time);
         row(222, "Spool rotation", (ui.optionsEditable_ || cycle.running()) ? Action::rotate : Action::none,
             rotationNames[static_cast<unsigned>(cycle.settings.rotation)]);
-        const bool manual = cycle.manualFanAvailable();
-        row(296, "Manual fan", manual ? Action::fanControl : Action::none, manual ? LV_SYMBOL_RIGHT : "Auto");
+        if (cycle.settings.dryingFan) lv_snprintf(time, sizeof time, "%u%%", cycle.settings.dryingFan);
+        row(296, "Manual fan", cycle.manualFanAvailable() ? Action::fanControl : Action::none,
+            !cycle.running() ? LV_SYMBOL_RIGHT : cycle.settings.dryingFan ? time : "Auto");
         targetTemperature(target, cycle.settings.maintenanceCelsius(), cycle.settings.fahrenheit);
         row(370, "Print maintenance", Action::maintain, cycle.mode() == Mode::maintenance ? "On" : target);
         if (cycle.settings.storageHumidity) lv_snprintf(time, sizeof time, "From %u%% RH", cycle.settings.storageHumidity);
@@ -461,6 +462,10 @@ struct ScreenBuilder {
                                     static_cast<int>(cycle.manualFanDuty()), Action::manualFan);
         } else {
             text(field, "Automatic", 340, 22, &lv_font_montserrat_16, muted);
+        }
+        if (cycle.running()) {
+            text(root, "Fixed speed while drying, 50-100%. It is kept for later cycles.\nMove the slider to the left end for automatic speed.",
+                 28, 216, &lv_font_montserrat_14, muted);
         }
     }
 
@@ -1249,7 +1254,7 @@ void Ui::update(const Cycle& cycle, const Readings& values) {
         const auto duty = static_cast<int>(cycle.manualFanDuty());
         lv_slider_set_value(manualFan_, duty, LV_ANIM_OFF);
         char percent[8];
-        lv_snprintf(percent, sizeof percent, "%d%%", duty);
+        lv_snprintf(percent, sizeof percent, duty || !cycle.running() ? "%d%%" : "Auto", duty);
         replace(fanValue_, percent);
     }
     char buffer[24];

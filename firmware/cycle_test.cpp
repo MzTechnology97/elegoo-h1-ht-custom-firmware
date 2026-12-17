@@ -65,8 +65,7 @@ void testManualFan() {
 
     cycle.setManualFan(65, false);
     assert(cycle.start(110, ready) == StartResult::started);
-    cycle.setManualFan(65, false);
-    assert(!cycle.manualFanAvailable() && !cycle.manualFanDuty() && cycle.outputs(110).fan);
+    assert(cycle.manualFanAvailable() && !cycle.manualFanDuty() && cycle.outputs(110).fan);
     cycle.pause(120);
     assert(cycle.manualFanAvailable() && !cycle.outputs(120).fan);
     cycle.setManualFan(65, false);
@@ -76,6 +75,24 @@ void testManualFan() {
     cycle.setManualFan(65, false);
     cycle.stop();
     assert(!cycle.outputs(140).fan);
+
+    // While running the same control fixes the drying speed, which outlives the cycle and a restart.
+    assert(cycle.start(150, ready) == StartResult::started);
+    cycle.setManualFan(minDryingFan - 1, false);
+    assert(!cycle.outputs(150).manualDuty);
+    cycle.setManualFan(100, false);
+    assert(cycle.outputs(150).manualDuty == 100 && cycle.outputs(150).fan);
+    cycle.stop();
+    assert(!cycle.manualFanDuty() && !cycle.outputs(160).fan);
+    flash.fill(erased);
+    Journal journal;
+    assert(journal.save(cycle.snapshot()));
+    Cycle reboot(journal.load());
+    assert(reboot.start(0, ready) == StartResult::started && reboot.outputs(0).manualDuty == 100);
+    reboot.setManualFan(0, false);
+    assert(reboot.outputs(0).fan && !reboot.outputs(0).manualDuty);
+    reboot.settings.dryingFan = 101;
+    assert(!reboot.settings.valid());
 }
 
 void testContinuousRotation() {

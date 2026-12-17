@@ -247,7 +247,8 @@ public:
                 cycle_.thermostatFault(now);
                 hardware::inhibitHeat();
             }
-            hardware::publish(cycle_.outputs(now), now, false, cycle_.running() && heat ? heatBudget : 0, warmup);
+            hardware::publish(cycle_.outputs(now), now, false, cycle_.running() && heat ? heatBudget : 0,
+                              warmup && !cycle_.settings.dryingFan);
         }
 
         if (cycle_.running()) sampleChart(inputs);
@@ -603,6 +604,12 @@ private:
             hardware::publish(cycle_.outputs(now), now);
             checkpoint_ = true;
             if (page_ == Page::spoolRotation) go(page_);
+            return Result::ok;
+        }
+        if (command.verb == Verb::fan && cycle_.running()) {
+            if (command.arg > 100 || (command.arg && command.arg < minDryingFan)) return Result::range;
+            cycle_.setManualFan(command.arg, false);
+            checkpoint_ = true;
             return Result::ok;
         }
         const bool live = command.verb == Verb::temperature || command.verb == Verb::duration;
@@ -1155,7 +1162,15 @@ private:
         case Action::fanControl:
             if (cycle_.manualFanAvailable()) go(Page::fanControl);
             break;
-        case Action::manualFan: cycle_.setManualFan(ui_.sliderValue(), inputs.lidOpen); break;
+        case Action::manualFan: {
+            auto duty = ui_.sliderValue();
+            if (cycle_.running()) {
+                if (duty < minDryingFan) duty = duty * 2 < minDryingFan ? 0 : minDryingFan;
+                deferSave(now);
+            }
+            cycle_.setManualFan(duty, inputs.lidOpen);
+            break;
+        }
         case Action::sound: go(Page::sound); break;
         case Action::soundBoot:
         case Action::soundStart:

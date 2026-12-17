@@ -39,6 +39,7 @@ constexpr unsigned prePowerOnConfigWords = 2 + savedProfileCount * 5 + FaultHist
 constexpr unsigned preStorageConfigWords = prePowerOnConfigWords + 2;
 constexpr unsigned configWords = preStorageConfigWords + 1; // This uses the last free word.
 constexpr unsigned storageBlockedFlag = 1u << 7;
+constexpr unsigned dryingFanShift = 8; // Zero before R9.
 using Payload = std::array<std::uint32_t, configWords>;
 static_assert(payloadAt + configWords <= fullWords && fullWords % checkpointWords == 0);
 
@@ -96,7 +97,8 @@ Payload pack(const Settings& s, const FaultHistory& faults) {
                  (s.customHumidityHoldMinutes / customTimeStepMinutes >= 128 ? customHoldHighBit : 0u);
     data[at++] = s.lastProgram.temperature | ((s.lastProgram.minutes / customTimeStepMinutes) << 8) |
                (s.lastProgram.humidity << 16) | ((s.lastProgram.humidityHoldMinutes / customTimeStepMinutes) << 24);
-    data[at] = s.storageHumidity | (s.storageBlocked ? storageBlockedFlag : 0u);
+    data[at] = s.storageHumidity | (s.storageBlocked ? storageBlockedFlag : 0u) |
+               (s.dryingFan << dryingFanShift);
     return data;
 }
 
@@ -158,6 +160,7 @@ Settings unpack(const Payload& data, FaultHistory& faults, bool powerOnSettings,
                          (profiles >> 8) & 0xff};
         s.storageHumidity = data[at] & 0x7f; // Zero in older records.
         s.storageBlocked = (data[at] & storageBlockedFlag) != 0;
+        s.dryingFan = (data[at] >> dryingFanShift) & 0x7f;
     }
     return s;
 }

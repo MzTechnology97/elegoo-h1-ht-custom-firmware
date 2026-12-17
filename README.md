@@ -1,6 +1,6 @@
 # ELEGOO H1 HT Custom Firmware
 
-> **MzTechnology97 fork - experimental ESPHome remote control.** Current fork revision: Beta 0.21-R8, with full remote control, print maintenance, smart storage and dryer firmware updates over Wi-Fi. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
+> **MzTechnology97 fork - experimental ESPHome remote control.** Current fork revision: Beta 0.21-R9, with full remote control, print maintenance, smart storage and dryer firmware updates over Wi-Fi. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
 
 **Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 firmware update over Wi-Fi](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
 

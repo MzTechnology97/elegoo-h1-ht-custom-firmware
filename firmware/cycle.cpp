@@ -90,6 +90,7 @@ bool Settings::valid() const {
         (rotationSpeed - minRotationSpeed) % rotationSpeedStep ||
         !rotationRuns || rotationRuns > maxRotationRuns) return false;
     if (storageHumidity > storageHumidityMax || storageHumidity % storageHumidityStep) return false;
+    if (dryingFan > 100 || (dryingFan && dryingFan < minDryingFan)) return false;
     if (powerOnProfile != powerOnOff && powerOnProfile != powerOnLast &&
         (powerOnProfile == customProfile || !hasProfile(powerOnProfile))) return false;
     if (lastProgram.profile != powerOnOff &&
@@ -340,7 +341,9 @@ void Cycle::restoreDefaults() {
 }
 
 void Cycle::setManualFan(unsigned percent, bool lidOpen) {
-    if (manualFanAvailable() && percent <= 100) {
+    if (running()) {
+        if (!percent || (percent >= minDryingFan && percent <= 100)) settings.dryingFan = percent;
+    } else if (manualFanAvailable() && percent <= 100) {
         manualFan_ = lidOpen && settings.lidDetection ? 0 : static_cast<std::uint8_t>(percent);
     }
 }
@@ -459,7 +462,7 @@ Outputs Cycle::outputs(std::uint32_t now) const {
                         (settings.rotation == Rotation::interval &&
                          (now - rotationAt_) % (rotationWindowMs / settings.rotationRuns) < rotationMs);
     return {vents_, running() || manualFan_, phase_ == Phase::drying && sawFanPulse_ && rotate,
-            settings.lidDetection, manualFan_, 3, false,
+            settings.lidDetection, static_cast<std::uint8_t>(manualFanDuty()), 3, false,
             static_cast<std::uint8_t>(continuous ? settings.rotationSpeed : maxRotationSpeed)};
 }
 

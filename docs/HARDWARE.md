@@ -134,7 +134,7 @@ The custom update ZIP contains only `ELEGOO_DryerBox.bin`, padded with `0xFF` to
 ### Fan
 
 - **Part.** Coolcox BF6020H24D, 24 V **[Device]**, on port `FAN0` **[ELEGOO]**.
-- **Control.** 25 kHz PWM on PA8, tachometer input on PA9 **[Firmware]**. Nominal duty is 90 %, with an 80 % trial on a cold start. Loss of tach pulses for 1.5 s raises a fan fault **[Firmware]**.
+- **Control.** 25 kHz PWM on PA8, tachometer input on PA9 **[Firmware]**. Nominal duty is 90 %, with an 80 % trial on a cold start. Reported speed with closed vents and the heater off was about 6000 rpm at 90 %, 6450 at 95 %, 6750 at 97-99 % and only 4500 at a constant 100 % **[Device]**, so since R9 the output stops at 99 %. Loss of tach pulses for 1.5 s raises a fan fault **[Firmware]**.
 - **Heat interlock.** The output path requires three qualifying fan pulses within 350 ms and inhibits heat when pulses stop for 350 ms. It also checks sensor freshness and a 300 ms output lease; the application inhibits heat if the watchdog did not start **[Firmware]**. Tach feedback measures rotation, not airflow **[Inferred]**.
 - **Tach scaling.** Two pulses per revolution is an assumption, not a measurement **[Firmware]** ([docs/uart-experiment.md](uart-experiment.md)).
 

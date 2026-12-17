@@ -31,6 +31,7 @@ inline constexpr unsigned regularTemperatureLimit = 85;
 inline constexpr unsigned maintenanceMax = 65; // Custom and saved programs: 15 °C below drying, 45-65 °C.
 inline constexpr unsigned storageHumidityMax = 60;
 inline constexpr unsigned storageHumidityStep = 5;
+inline constexpr unsigned minDryingFan = 50; // Less airflow than this is not allowed over a hot heater.
 inline constexpr unsigned savedProfileCount = 8;
 inline constexpr unsigned profileNameLength = 16;
 inline constexpr unsigned firstSavedProfile = customProfile + 1;
@@ -102,6 +103,7 @@ struct Settings {
     Rotation preferredRotation = Rotation::interval;
     unsigned holdCelsius = 0; // Not saved: replaces the drying target during maintenance and storage runs.
     unsigned storageHumidity = 0; // %RH that starts a storage run; 0 is off.
+    unsigned dryingFan = 0; // Fixed fan duty while a cycle runs; 0 is automatic.
     bool storageBlocked = false; // A fault needs attention before heat may start on its own again.
     void setRotation(Rotation mode) {
         rotation = mode;
@@ -215,8 +217,8 @@ public:
     }
     // A running cycle takes a new program; a held temperature is not one.
     bool programEditable() const { return optionsEditable() || (running() && !settings.holdCelsius); }
-    bool manualFanAvailable() const { return optionsEditable(); }
-    unsigned manualFanDuty() const { return manualFan_; }
+    bool manualFanAvailable() const { return optionsEditable() || running(); }
+    unsigned manualFanDuty() const { return running() ? settings.dryingFan : manualFan_; }
     unsigned seconds() const;
     Outputs outputs(std::uint32_t now) const;
     SavedCycle snapshot() const;

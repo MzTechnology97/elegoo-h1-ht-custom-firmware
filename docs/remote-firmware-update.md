@@ -1,6 +1,6 @@
 # GD32 firmware update over Wi-Fi (R6)
 
-Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. Software and emulator tests pass; **the update itself has not yet run on a real dryer**.
+Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. The first update on a real dryer, R7 to R8 on 2026-12-17, took 8 minutes 20 seconds and kept the settings. Power loss and damaged transfers are tested only in the emulator.
 
 ## Use
 
@@ -10,7 +10,7 @@ Step-by-step checklist in Italian: [procedura-flash-remoto.md](procedura-flash-r
 2. Install the ESPHome firmware that contains the update component. See [ESPHome setup](../esphome/README.md).
 3. On the dryer, enable Settings > Experimental > UART and confirm the restart. Check that Allow remote start, on the same page, is on. A microSD installation may clear the UART setting.
 4. Test the path once, supervised: press **Reinstall dryer firmware** in Home Assistant. It sends the bundled build again even when the dryer already has it. The build number cannot prove this installation; the screen must go dark for about 15 seconds.
-5. For a newer build, open **Dryer firmware** and press Install. Allow about 6 minutes.
+5. For a newer build, open **Dryer firmware** and press Install. Allow about 8 minutes.
 
 The dryer image is part of the ESPHome firmware. For a later dryer release, press Update in ESPHome Device Builder first; then the Update entity offers the new dryer build. Nothing is installed automatically and no drying cycle starts after an update.
 

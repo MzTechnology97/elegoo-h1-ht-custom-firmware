@@ -1,6 +1,6 @@
 # Home Assistant and ESPHome integration
 
-See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R8 (experimental, software tests passed).
+See [roadmap](ROADMAP.md), [UART protocol/setup](../esphome/README.md) and [GD32 remote update](remote-firmware-update.md). Current revision R9 (experimental, software tests passed).
 
 ## Architecture and setup
 
@@ -25,7 +25,7 @@ Names below are display names from the YAML; HA entity IDs depend on device nami
 | UART diagnostics | ESP invalid telemetry frames, Dryer invalid command frames, Dryer dropped commands, Dryer UART overflow, Dryer UART TX abort |
 | Controls | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying (buttons); Non-stop drying and Precision thermostat (switches); Filament profile and Spool rotation (select); Profile index (number) |
 | Program numbers | Target temperature (45–100 C, 5 C steps), Drying duration (30–5760 min, 30 min steps), Humidity target (0–99%), Humidity hold (30 min increments), Smart storage humidity (0 = off, 5–60%) |
-| Hardware numbers | Manual fan duty (0–100%), Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5) |
+| Hardware numbers | Manual fan duty (0–100%; while a cycle runs 0 is automatic and 50–100% is a fixed speed), Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5) |
 | Energy | Nominal heater power for estimate (0 disables estimate), Estimated heater power, Estimated heater energy |
 | Firmware | Dryer firmware (update), Dryer firmware status |
 
@@ -83,13 +83,15 @@ Two separate updates exist:
 - **ESPHome firmware:** standard ESPHome OTA, compiled in Home Assistant.
 - **Dryer firmware:** the Update entity sends the dryer image contained in the ESPHome firmware to the GD32. Dryer firmware status shows the stage, the reason for a refusal and the result.
 
-A new dryer release therefore needs an ESPHome update first. Installation is always manual and takes about 6 minutes. While it runs, other commands are refused; Stop drying cancels the transfer. The entity stays unknown until a dryer with R6 or later reports its build. See [remote update](remote-firmware-update.md) for conditions and recovery.
+A new dryer release therefore needs an ESPHome update first. Installation is always manual and takes about 8 minutes. While it runs, other commands are refused; Stop drying cancels the transfer. The entity stays unknown until a dryer with R6 or later reports its build. See [remote update](remote-firmware-update.md) for conditions and recovery.
 
 ## R7: no remote limits, print maintenance and smart storage
 
 Home Assistant can now do everything the dryer display can: temperatures up to 100 °C, non-stop drying, precision heat, spool speeds up to 200%. A remote target above 85 °C turns on the dryer's high-temperature setting by itself. Since R8 that setting stays on, also after a power loss, until you restore 85 °C on the display; a cycle that resumes by itself then also keeps its temperature above 85 °C. Keep targets at 90 °C or below: at about 95 °C the dryer's own thermostat appears to cut the heater.
 
 **Changing a running cycle (R8):** Target temperature and Drying duration also work while drying, here and on the display. The duration is the total, so time already done counts: a duration shorter than that ends the cycle. A new temperature keeps the time left and restarts Time at target. Other program settings still need a pause.
+
+**Fixed fan speed (R9):** During a cycle, Manual fan duty sets the drying fan: 50–100%, or 0 for the automatic 80–90%. The dryer keeps that speed for later cycles, also after a restart. While no cycle runs the same control is the manual fan, so it then shows 0 even if a drying speed is stored. Less than 50% is refused because it leaves too little air over the heater.
 
 **What remote commands still cannot override:** open lid, invalid sensors, over-temperature, vent faults, a self-test, the Allow remote start setting and an unacknowledged fault. Faults are acknowledged only on the display.
 

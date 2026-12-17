@@ -1530,6 +1530,14 @@ def test_remote_control(image, nm):
         assert (status["phase"], status["target_C"]) == ("2", "60")
         status = yield from ask("TIME", 60)
         assert status["phase"] == "2" and 3500 < int(status["remaining_s"]) <= 3600
+        yield from ask("FAN", 40, code=3)
+        status = yield from ask("FAN", 100)
+        assert (status["phase"], status["fan_set"]) == ("2", "100")
+        status = yield from ask("TEMP", 65)
+        assert (status["fan_pwm_pct"], status["fan_set"]) == ("100", "100")
+        yield from ask("FAN", 0)
+        status = yield from ask("TEMP", 60)
+        assert status["fan_set"] == "0" and status["fan_pwm_pct"] in ("80", "90")
         yield from ask("STOP")
         # Switching maintenance on replaces the program, and a new start gives the program back.
         yield from ask("PROFILE", 8)

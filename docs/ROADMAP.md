@@ -7,7 +7,7 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 - **Published:** code committed to `feature/esphome-remote`; not a stable appliance release.
 - **WIP:** local changes or partial implementation; not ready to install.
 - **Planned:** specification only.
-- **Validated:** distinguish unit tests, emulator, YAML validation, build and real hardware tests. First physical results: [R7 on a real dryer](procedura-flash-remoto.md#prima-prova-reale). The updater has not run on a real dryer yet.
+- **Validated:** distinguish unit tests, emulator, YAML validation, build and real hardware tests. First physical results: [R7 on a real dryer](procedura-flash-remoto.md#prima-prova-reale). The updater took a real dryer from R7 to R8 over Wi-Fi.
 - Upstream Beta 0.21 is the base. Keep upstream attribution and MIT license. Do not confuse upstream releases with fork builds.
 
 ## Milestones
@@ -21,8 +21,9 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R5 | Adaptive drying, scheduling and notifications | Planned |
 | R6 | GD32 firmware update over the existing UART, Home Assistant Update entity | Implemented; emulator and end-to-end software tests passed; physical validation pending |
 | R7 | No remote limits, print maintenance, smart storage, Wi-Fi status on the display | Implemented; software tests passed; first physical trial done, qualification pending |
-| R8 | Temperature and duration changes during a cycle, temperature unlock kept after a restart | Implemented; software tests passed; physical trial pending |
-| R9 | PrintBuddy integration and optional advanced workflows | Planned |
+| R8 | Temperature and duration changes during a cycle, temperature unlock kept after a restart | Installed on a real dryer; the new functions still need a physical trial |
+| R9 | Fixed fan speed during a cycle | Implemented; software tests passed; physical trial pending |
+| R10 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 
@@ -109,7 +110,7 @@ Behavior: [Home Assistant integration](home-assistant.md#r7-no-remote-limits-pri
 - [x] First trial on the appliance: microSD installation, telemetry, remote start, Wi-Fi page and the first minutes at 85 °C.
 - [ ] Supervised trials on the appliance: above 85 °C, long maintenance, storage thresholds and real humidity readings.
 
-## R9 — PrintBuddy (planned)
+## R10 — PrintBuddy (planned)
 
 - [ ] Expose stable dryer state to PrintBuddy, map materials and readiness, notifications, user-approved programs.
 - [ ] Optional local integration/API; keep GD32 safety autonomous and avoid creating a second source of truth for control.
