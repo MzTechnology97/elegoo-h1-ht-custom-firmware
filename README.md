@@ -19,7 +19,7 @@ This fork of [Lukas Hilverda's custom firmware](https://github.com/lukashilverda
 | Feature | What it does |
 | --- | --- |
 | Home Assistant control | Start, pause, resume and stop. Set temperature, time, humidity target, profile, rotation, fan and every other display setting |
-| Dryer card | A Home Assistant dashboard card for this dryer, installed with HACS: status, buttons, program, connected printer and updates |
+| Dryer card | A Home Assistant dashboard card for this dryer, installed from the Home Assistant Marketplace (HACS): status, buttons, program, connected printer and updates |
 | Thermostat card | A Home Assistant climate entity that shows the dryer's real state; its presets choose Timed, Non-stop, Print maintenance or Smart storage |
 | 25 built-in materials | 13 more presets than stock (R12): PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF, on the **More** tab |
 | Dryer updates over Wi-Fi | Install a new dryer firmware from Home Assistant in about 8 minutes. microSD is needed only once |

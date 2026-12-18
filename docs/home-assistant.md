@@ -176,7 +176,7 @@ A dashboard card made for this dryer: status, time left, temperature and humidit
   <img src="images/ha-card-light.png" width="380" alt="Dryer card in Home Assistant, light theme">
 </p>
 
-**Install with HACS:** HACS > three dots > **Custom repositories**, add `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` with type **Dashboard**, then download **Elegoo H1 HT dryer card** and reload the page. Without HACS, copy the file to `/config/www/` and add `/local/elegoo-h1-ht-card.js` as a JavaScript module under **Settings > Dashboards > Resources**.
+**Install from the Marketplace** (Home Assistant 2026.11 or later, where HACS is built in): **Settings > Marketplace**, **Add from link**, enter `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` and choose type **Dashboard** if asked, then install **Elegoo H1 HT dryer card**. The card is published as a GitHub pre-release, so turn on **Pre-release** for it. The Marketplace adds the dashboard resource itself; reload the page afterwards. With HACS on older versions: HACS > three dots > **Custom repositories**, same address, type **Dashboard**. Without either, copy the file to `/config/www/` and add `/local/elegoo-h1-ht-card.js` as a JavaScript module under **Settings > Dashboards > Resources**.
 
 Then add a card, or paste [home-assistant-card.yaml](home-assistant-card.yaml):
 

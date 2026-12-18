@@ -176,7 +176,7 @@ Una scheda per la dashboard fatta per questo asciugatore: stato, tempo rimanente
   <img src="images/ha-card-light.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema chiaro">
 </p>
 
-**Installazione con HACS:** HACS > tre puntini > **Repository personalizzati**, aggiungi `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` con tipo **Dashboard**, poi scarica **Elegoo H1 HT dryer card** e ricarica la pagina. Senza HACS, copia il file in `/config/www/` e aggiungi `/local/elegoo-h1-ht-card.js` come modulo JavaScript in **Impostazioni > Plance > Risorse**.
+**Installazione dal Marketplace** (Home Assistant 2026.11 o successivo, dove HACS è integrato): **Impostazioni > Marketplace**, **Aggiungi da link**, inserisci `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` e scegli il tipo **Dashboard** se richiesto, poi installa **Elegoo H1 HT dryer card**. La scheda è pubblicata come pre-release su GitHub, quindi attiva **Pre-release** per lei. Il Marketplace aggiunge da solo la risorsa della dashboard; poi ricarica la pagina. Con HACS nelle versioni precedenti: HACS > tre puntini > **Repository personalizzati**, stesso indirizzo, tipo **Dashboard**. Senza nessuno dei due, copia il file in `/config/www/` e aggiungi `/local/elegoo-h1-ht-card.js` come modulo JavaScript in **Impostazioni > Plance > Risorse**.
 
 Poi aggiungi una scheda, oppure incolla [home-assistant-card.yaml](home-assistant-card.yaml):
 

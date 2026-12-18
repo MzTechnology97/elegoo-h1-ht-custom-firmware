@@ -19,7 +19,7 @@ Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/l
 | Funzione | Cosa fa |
 | --- | --- |
 | Controllo da Home Assistant | Avvio, pausa, ripresa e stop. Temperatura, durata, umidità, profilo, rotazione, ventola e ogni altra impostazione del display |
-| Scheda dell'asciugatore | Una scheda per la dashboard di Home Assistant fatta per questo asciugatore, da installare con HACS: stato, pulsanti, programma, stampante collegata e aggiornamenti |
+| Scheda dell'asciugatore | Una scheda per la dashboard di Home Assistant fatta per questo asciugatore, da installare dal Marketplace di Home Assistant (HACS): stato, pulsanti, programma, stampante collegata e aggiornamenti |
 | Scheda termostato | Un'entità clima di Home Assistant che mostra lo stato reale dell'asciugatore; i suoi preset scelgono Timed, Non-stop, Print maintenance o Smart storage |
 | 25 materiali predefiniti | 13 preset in più rispetto all'originale (R12): PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF, nella scheda **More** |
 | Aggiornamenti via Wi-Fi | Un nuovo firmware dell'asciugatore si installa da Home Assistant in circa 8 minuti. La microSD serve una volta sola |
