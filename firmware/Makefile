@@ -76,6 +76,7 @@ package: $(TARGET).bin
 # Put the image where the ESPHome component embeds it. Commit the result to release it.
 release: package
 	cp "$(TARGET).ota" ../esphome/components/h1ht_updater/firmware.ota
+	sed -i 's/version: "[0-9.]*"  # H1_FIRMWARE_BUILD/version: "$(FIRMWARE_BUILD).0.0"  # H1_FIRMWARE_BUILD/' ../esphome/h1ht-common.yaml
 
 HOST_CYCLE_SOURCES := cycle_test.cpp cycle.cpp service.cpp fan_warmup.cpp storage.cpp \
                       $(addprefix $(REFERENCE)/,heat_control.cpp humidity_sensor.cpp sensors.cpp vent_control.cpp)

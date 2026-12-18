@@ -2,6 +2,10 @@
 esphome:
   name: elegoo-h1-ht
   friendly_name: Elegoo H1 HT
+  # Home Assistant tools such as ESPHome Update Manager rebuild the D1 when this version rises.
+  project:
+    name: mztechnology97.elegoo-h1-ht
+    version: "15.0.0"  # H1_FIRMWARE_BUILD, set by make release
 logger:
   baud_rate: 0
 api:
