@@ -6,6 +6,10 @@ This fork of [Lukas Hilverda's custom firmware](https://github.com/lukashilverda
 
 **Current revision: Beta 0.21-R14** · experimental · [MIT License](LICENSE)
 
+[![Open your Home Assistant and add the dryer card from the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MzTechnology97&repository=elegoo-h1-ht-custom-firmware&category=plugin)
+
+This button opens your Home Assistant at the Marketplace page of the [dryer card](docs/home-assistant.md#dryer-card): choose **Install** and reload the page.
+
 <p align="center">
   <img src="docs/images/home-drying.png" width="400" alt="Home screen during a humidity-controlled drying cycle">
   <img src="docs/images/wifi-module-page.jpg" width="250" alt="Wi-Fi module page on a real dryer">
@@ -128,7 +132,7 @@ The full step-by-step guide, with photos and checks, is in **[docs/installation.
 
 Supported hardware: ELEGOO H1 HT with mainboard SPA001-MB V1.2 (GD32F303VET6). An ESP32-C3 also works, with [esphome/elegoo-h1-ht.yaml](esphome/elegoo-h1-ht.yaml).
 
-**Get the firmware:** no prebuilt package is published for this fork yet. Build it as described below. Do not install the original project's releases: they do not have the remote control.
+**Get the firmware:** prebuilt packages are on this fork's [Releases page](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases), or build it as described below. Do not install the original project's releases: they do not have the remote control.
 
 ## Update
 

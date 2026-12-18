@@ -185,7 +185,9 @@ The card on the real dryer during a drying cycle with continuous rotation: heate
   <img src="images/ha-card-light.png" width="380" alt="Dryer card in Home Assistant, light theme">
 </p>
 
-**Install from the Marketplace** (Home Assistant 2026.11 or later, where HACS is built in): **Settings > Marketplace**, **Add from link**, enter `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` and choose type **Dashboard** if asked, then install **Elegoo H1 HT dryer card**. The card is published as a GitHub pre-release, so turn on **Pre-release** for it. The Marketplace adds the dashboard resource itself; reload the page afterwards. With HACS on older versions: HACS > three dots > **Custom repositories**, same address, type **Dashboard**. Without either, copy the file to `/config/www/` and add `/local/elegoo-h1-ht-card.js` as a JavaScript module under **Settings > Dashboards > Resources**.
+[![Open your Home Assistant and add the dryer card from the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MzTechnology97&repository=elegoo-h1-ht-custom-firmware&category=plugin)
+
+**Install from the Marketplace** (Home Assistant 2026.11 or later, where HACS is built in): the button above opens the card in your Marketplace; choose **Install**. By hand: **Settings > Marketplace**, **Add from link**, enter `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` and choose type **Dashboard** if asked, then install **Elegoo H1 HT dryer card**. The card is published as a GitHub pre-release, so turn on **Pre-release** for it. The Marketplace adds the dashboard resource itself; reload the page afterwards. With HACS on older versions: HACS > three dots > **Custom repositories**, same address, type **Dashboard**. Without either, copy the file to `/config/www/` and add `/local/elegoo-h1-ht-card.js` as a JavaScript module under **Settings > Dashboards > Resources**.
 
 Then add a card, or paste [home-assistant-card.yaml](home-assistant-card.yaml):
 

@@ -6,6 +6,10 @@ Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/l
 
 **Versione attuale: Beta 0.21-R14** · sperimentale · [Licenza MIT](LICENSE)
 
+[![Apri Home Assistant e aggiungi la scheda dell'asciugatore dal Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MzTechnology97&repository=elegoo-h1-ht-custom-firmware&category=plugin)
+
+Il pulsante apre il tuo Home Assistant sulla pagina del Marketplace della [scheda dell'asciugatore](docs/home-assistant.it.md#scheda-dellasciugatore): scegli **Installa** e ricarica la pagina.
+
 <p align="center">
   <img src="docs/images/home-drying.png" width="400" alt="Schermata principale durante un ciclo a umidità">
   <img src="docs/images/wifi-module-page.jpg" width="250" alt="Pagina Wi-Fi module su un asciugatore vero">
@@ -128,7 +132,7 @@ La guida completa, passo per passo con foto e controlli, è in **[docs/installat
 
 Hardware supportato: ELEGOO H1 HT con scheda SPA001-MB V1.2 (GD32F303VET6). Va bene anche un ESP32-C3, con [esphome/elegoo-h1-ht.yaml](esphome/elegoo-h1-ht.yaml).
 
-**Dove prendere il firmware:** per questo fork non c'è ancora un pacchetto già pronto. Si compila come spiegato sotto. Non installare le versioni del progetto originale: non hanno il controllo remoto.
+**Dove prendere il firmware:** i pacchetti già pronti sono nella [pagina Releases](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases) di questo fork, oppure si compila come spiegato sotto. Non installare le versioni del progetto originale: non hanno il controllo remoto.
 
 ## Aggiornamento
 
