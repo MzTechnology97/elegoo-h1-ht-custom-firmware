@@ -171,6 +171,8 @@ It changes the program, not the running state: start is a separate guarded comma
 
 A dashboard card made for this dryer: status, time left, temperature and humidity, the buttons valid in the current phase, mode, connected printer, program and the dryer update. It is one file, [dist/elegoo-h1-ht-card.js](../dist/elegoo-h1-ht-card.js), with no other cards needed. Labels follow the Home Assistant language: Italian or English.
 
+From card 1.2.0 the dryer is a scalable, inline vector illustration, with a rotating spool during an active cycle when Interval or Continuous rotation is selected, orange accents when the actual Heater active sensor is on, and a muted appearance while offline. Rotation is an indication of the configured mode, not live motor movement; the gateway does not report instantaneous spool rotation. The illustration respects reduced-motion preferences. Temperature, humidity, cycle progress, heater, fan and lid have a responsive layout for dark and light themes. The screenshots below show the previous static illustration, which remains available.
+
 <p align="center">
   <img src="images/ha-card.png" width="380" alt="Dryer card in Home Assistant, dark theme">
   <img src="images/ha-card-light.png" width="380" alt="Dryer card in Home Assistant, light theme">
@@ -193,6 +195,7 @@ auto_maintenance: input_boolean.dryer_auto_maintenance
 | `printer`, `auto_maintenance` | none | The two helpers of the [connected printer](#connected-printer); without them the rows are hidden |
 | `name` | Elegoo H1 HT | Title |
 | `controls` | `true` | `false` shows the status only |
+| `illustration` | `vector` | `static` uses the embedded WebP illustration from 1.1.0 instead |
 
 The card sends the same commands as the Dryer entity, so the dryer's own protections apply. Program rows appear only while the dryer is idle or paused. **Install** asks for a confirmation first. Tap the top part for the Dryer entity's details.
 

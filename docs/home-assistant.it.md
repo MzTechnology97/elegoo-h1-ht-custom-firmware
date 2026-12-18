@@ -171,6 +171,8 @@ Cambia il programma, non lo stato in esecuzione: l'avvio è un comando separato 
 
 Una scheda per la dashboard fatta per questo asciugatore: stato, tempo rimanente, temperatura e umidità, i pulsanti validi nella fase attuale, modalità, stampante collegata, programma e aggiornamento dell'asciugatore. È un solo file, [dist/elegoo-h1-ht-card.js](../dist/elegoo-h1-ht-card.js), e non servono altre schede. Le scritte seguono la lingua di Home Assistant: italiano o inglese.
 
+Dalla scheda 1.2.0 l'asciugatore è disegnato in formato vettoriale integrato: la bobina ruota graficamente durante un ciclo attivo con rotazione Intervalli o Continua, i dettagli diventano arancioni quando il sensore Heater active conferma il riscaldamento e l'immagine si attenua quando il dryer è offline. La rotazione è indicativa della modalità impostata, non del movimento effettivo del motore: il gateway non comunica in tempo reale la rotazione della bobina. L'animazione rispetta la preferenza di movimento ridotto. Temperatura, umidità, avanzamento, riscaldatore, ventola e coperchio hanno un layout responsivo per temi chiari e scuri. Le schermate sotto mostrano l'illustrazione statica precedente, che resta disponibile.
+
 <p align="center">
   <img src="images/ha-card.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema scuro">
   <img src="images/ha-card-light.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema chiaro">
@@ -193,6 +195,7 @@ auto_maintenance: input_boolean.dryer_auto_maintenance
 | `printer`, `auto_maintenance` | nessuna | I due aiutanti della [stampante collegata](#stampante-collegata); senza, le righe sono nascoste |
 | `name` | Elegoo H1 HT | Titolo |
 | `controls` | `true` | `false` mostra solo lo stato |
+| `illustration` | `vector` | `static` usa l'illustrazione WebP integrata della 1.1.0 |
 
 La scheda manda gli stessi comandi dell'entità Dryer, quindi valgono le protezioni dell'asciugatore. Le righe del programma compaiono solo con l'asciugatore fermo o in pausa. **Installa** chiede prima una conferma. Tocca la parte alta per i dettagli dell'entità Dryer.
 
