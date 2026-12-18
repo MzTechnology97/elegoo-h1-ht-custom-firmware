@@ -1544,6 +1544,9 @@ def test_remote_control(image, nm):
         status = yield from ask("TEMP", 60)
         assert status["fan_set"] == "0" and status["fan_pwm_pct"] in ("80", "90")
         yield from ask("STOP")
+        status = yield from ask("PROFILE", 26)  # PBT, added in R12 after the saved profiles.
+        assert (status["profile"], status["target_C"]) == ("26", "80")
+        yield from ask("PROFILE", 34, code=3)
         # Switching maintenance on replaces the program, and a new start gives the program back.
         yield from ask("PROFILE", 8)
         yield from ask("NONSTOP", 1)

@@ -410,7 +410,8 @@ private:
         ui_.show(page_, cycle_, {&draft_, &faults_, &test_, &currentHistory_,
                                  editProfile_ < savedProfileCount && cycle_.settings.filaments[editProfile_].exists(),
                                  logOffset_, namedProfiles_, choosingPowerOn_ && page_ == Page::presets,
-                                 cycle_.settings.powerOnProfile == firstSavedProfile + editProfile_, cycle_.settings.remoteArmed});
+                                 cycle_.settings.powerOnProfile == firstSavedProfile + editProfile_, cycle_.settings.remoteArmed,
+                                 extraProfiles_});
         if (page_ == Page::uartMessages) showUartMessages();
     }
 
@@ -661,7 +662,7 @@ private:
         case Verb::hold: program.humidityHoldMinutes = arg; break;
         case Verb::profile:
             if (arg == customProfile || !cycle_.settings.hasProfile(arg)) return Result::range;
-            if (arg >= firstSavedProfile &&
+            if (savedProfile(arg) &&
                 cycle_.settings.filaments[arg-firstSavedProfile].temperature > regularTemperatureLimit) {
                 cycle_.settings.setHighTemperature(true);
             }
@@ -941,6 +942,7 @@ private:
         deferredSave_ = false;
         saveAt_ = now;
         namedProfiles_ = true;
+        extraProfiles_ = false;
         go(Page::presets);
     }
 
@@ -997,7 +999,7 @@ private:
         const auto first = static_cast<unsigned>(Action::presetBase);
         const auto edit = static_cast<unsigned>(Action::profileEditBase);
         const auto test = static_cast<unsigned>(Action::testBase);
-        if (index >= first && index - first < firstSavedProfile + savedProfileCount) {
+        if (index >= first && index - first < profileCount) {
             if (page_ != Page::presets) return;
             if (choosingPowerOn_) {
                 changePowerOnProfile(index - first);
@@ -1030,8 +1032,10 @@ private:
         case Action::choosePowerOnProfile:
             choosingPowerOn_ = true;
             presetReturn_ = Page::powerOnSettings;
-            namedProfiles_ = cycle_.settings.powerOnProfile >= firstSavedProfile &&
+            namedProfiles_ = savedProfile(cycle_.settings.powerOnProfile) &&
                              cycle_.settings.hasProfile(cycle_.settings.powerOnProfile);
+            extraProfiles_ = cycle_.settings.powerOnProfile >= firstExtraProfile &&
+                             cycle_.settings.powerOnProfile < profileCount;
             go(Page::presets);
             break;
         case Action::presets:
@@ -1039,12 +1043,15 @@ private:
             choosingPowerOn_ = false;
             presetReturn_ = page_;
             namedProfiles_ = cycle_.settings.named();
+            extraProfiles_ = cycle_.settings.profile >= firstExtraProfile;
             go(Page::presets);
             break;
         case Action::builtInProfiles:
+        case Action::moreProfiles:
         case Action::myProfiles:
             if (page_ == Page::presets) {
                 namedProfiles_ = action == Action::myProfiles;
+                extraProfiles_ = action == Action::moreProfiles;
                 go(Page::presets);
             }
             break;
@@ -1331,6 +1338,7 @@ private:
     unsigned editProfile_ = savedProfileCount;
     unsigned humidityDraft_ = 20;
     bool namedProfiles_ = false;
+    bool extraProfiles_ = false;
     bool choosingPowerOn_ = false;
     unsigned logOffset_ = 0;
     unsigned chartOrigin_ = 0;

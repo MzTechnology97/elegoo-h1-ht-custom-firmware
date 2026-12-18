@@ -22,14 +22,16 @@ enum class Action : unsigned {
     soundBoot, soundStart, soundStop, soundError, volume, faultLog, nextLog, previousLog, coolFan, allTests, testPassed, testFailed,
     graph, saveCurrentProfile, continueProfile, deleteProfile, timedMode, humidityMode, setHumidity,
     builtInProfiles, myProfiles,
-    presetBase = 64, profileEditBase = 96, testBase = 112,
+    presetBase = 192, profileEditBase = 96, testBase = 112,
     uartToggle = 128, uartMessages, temperatureLimit, setHumidityHold,
     powerOnSettings, powerOnOff, powerOnLast, choosePowerOnProfile, filamentReminder,
     rotationOff, rotationInterval, rotationContinuous, rotationSpeed, rotationRuns, fanControl, precisionHeat,
     chooseDuration, shorterTime, longerTime, time8h, time24h, time48h, time72h, time96h,
     fastRotation, nonStop, remoteArm, displayEconomy,
-    maintain, storage, storageLess, storageMore, network, ventInterval
+    maintain, storage, storageLess, storageMore, network, ventInterval, moreProfiles
 };
+static_assert(static_cast<unsigned>(Action::moreProfiles) < static_cast<unsigned>(Action::presetBase),
+              "profile actions must come after every other action");
 
 struct Readings {
     int chamberHundredths = 0;
@@ -53,6 +55,7 @@ struct UiContext {
     bool choosingPowerOn = false;
     bool deletingPowerOnProfile = false;
     bool remoteArmed = false;
+    bool extraProfiles = false; // The R12 materials, on their own tab: all presets on one page do not fit in LVGL's memory.
 };
 
 class Ui {
@@ -116,8 +119,9 @@ private:
     lv_coord_t optionsScroll_ = 0;
     lv_coord_t settingsScroll_ = 0;
     lv_coord_t experimentalScroll_ = 0;
-    lv_coord_t profileScroll_[2]{};
+    lv_coord_t profileScroll_[3]{};
     bool namedProfiles_ = false;
+    bool extraProfiles_ = false;
     std::uint32_t readoutAt_ = 0;
     lv_obj_t* nameInput_ = nullptr;
     lv_obj_t* nameSummary_ = nullptr;

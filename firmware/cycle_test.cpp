@@ -33,6 +33,30 @@ void testPresets() {
     assert(cycle.settings.profile == 0 && cycle.settings.lidDetection && cycle.settings.rotation == Rotation::off);
 }
 
+// R12 materials follow the saved profiles: built in, never "named", and kept across a save and a power-on start.
+void testExtraPresets() {
+    flash.fill(erased);
+    static_assert(firstExtraProfile == 21 && profileCount == 21 + extraPresetCount);
+    Cycle cycle;
+    for (unsigned i = 0; i < extraPresetCount; ++i) {
+        const auto profile = firstExtraProfile + i;
+        assert(cycle.settings.hasProfile(profile) && builtInPreset(profile) == &extraPresets[i]);
+        cycle.selectProfile(profile);
+        assert(cycle.settings.profile == profile && !cycle.settings.named() && !cycle.settings.custom());
+        assert(cycle.settings.targetCelsius() == static_cast<unsigned>(extraPresets[i].celsius));
+        assert(cycle.settings.maintenanceCelsius() == extraPresets[i].maintenance && cycle.seconds() == 28800);
+        assert(extraPresets[i].celsius <= static_cast<int>(regularTemperatureLimit));
+    }
+    assert(!cycle.settings.hasProfile(profileCount) && !builtInPreset(customProfile) && !builtInPreset(firstSavedProfile));
+    cycle.selectProfile(firstExtraProfile + 5); // PBT
+    assert(cycle.settings.setPowerOnProfile(firstExtraProfile + 5));
+    Journal journal;
+    assert(journal.save(cycle.snapshot()));
+    Cycle restored(journal.load());
+    assert(restored.settings.profile == firstExtraProfile + 5 && restored.settings.targetCelsius() == 80);
+    assert(restored.powerOnProgramProfile() == firstExtraProfile + 5);
+}
+
 void testVentContactDuringDrying() {
     VentDrive vent;
     for (unsigned ms = 0; ms <= 1200; ++ms) vent.update(VentTarget::open, false, ms);
@@ -1556,6 +1580,7 @@ bool erase(unsigned page) {
 
 int main() {
     testPresets();
+    testExtraPresets();
     testManualFan();
     testVentContactDuringDrying();
     testContinuousRotation();

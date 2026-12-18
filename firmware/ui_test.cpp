@@ -342,7 +342,9 @@ int main(int argc, char* argv[]) {
     ui.show(Page::presets, cycle);
     tick();
     assert(hasLabel(lv_scr_act(), "PLA") && !hasLabel(lv_scr_act(), "Save current as preset"));
+    assert(!hasLabel(lv_scr_act(), "PBT"));
     auto* builtInList = lv_obj_get_child(lv_scr_act(), -1);
+    assert(lv_obj_get_child_cnt(builtInList) == presetCount);
     auto* firstCard = lv_obj_get_child(builtInList, 0);
     auto* secondCard = lv_obj_get_child(builtInList, 1);
     auto* thirdCard = lv_obj_get_child(builtInList, 2);
@@ -358,6 +360,15 @@ int main(int argc, char* argv[]) {
     const auto builtInScroll = lv_obj_get_scroll_y(builtInList);
     assert(builtInScroll > 0);
     saveFrame(output, "presets");
+    tap(ui, 240, 87, Action::moreProfiles);
+    UiContext more{};
+    more.extraProfiles = true;
+    ui.show(Page::presets, cycle, more);
+    tick();
+    assert(hasLabel(lv_scr_act(), "PBT") && hasLabel(lv_scr_act(), "PA6-CF") && !hasLabel(lv_scr_act(), "PETG"));
+    assert(lv_obj_get_child_cnt(lv_obj_get_child(lv_scr_act(), -1)) == extraPresetCount);
+    tap(ui, 120, 149, static_cast<Action>(static_cast<unsigned>(Action::presetBase) + firstExtraProfile));
+    saveFrame(output, "more-presets");
     tap(ui, 350, 87, Action::myProfiles);
     UiContext named{};
     named.namedProfiles = true;

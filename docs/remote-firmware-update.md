@@ -37,7 +37,7 @@ The raw application does not fit twice in flash, so there is no automatic return
 
 ### Image
 
-`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R11 = 11. Raise it in `firmware/version.hpp` for every release.
+`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R12 = 12. Raise it in `firmware/version.hpp` for every release.
 
 ### Protocol
 

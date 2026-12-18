@@ -97,11 +97,12 @@ void temperature(char (&buffer)[24], int hundredths, bool fahrenheit, bool valid
 }
 
 const char* profileName(unsigned profile, const Settings& settings) {
-    if (profile >= firstSavedProfile) return settings.filaments[profile - firstSavedProfile].name;
+    if (savedProfile(profile)) return settings.filaments[profile - firstSavedProfile].name;
     if (profile == customProfile) return "Custom";
     if (settings.fahrenheit && profile == 10) return "PVA (176°F)";
     if (settings.fahrenheit && profile == 11) return "PVA (113°F)";
-    return presets[profile].name;
+    const auto* preset = builtInPreset(profile);
+    return preset ? preset->name : "";
 }
 
 void targetTemperature(char (&buffer)[24], unsigned celsius, bool fahrenheit) {
@@ -509,8 +510,9 @@ struct ScreenBuilder {
 
     void filament() {
         backPanel(context.choosingPowerOn ? "Choose startup preset" : "Filament");
-        button({14, 65, 222, 43}, "Built-in presets", Action::builtInProfiles, !context.namedProfiles);
-        button({244, 65, 222, 43}, "My profiles", Action::myProfiles, context.namedProfiles);
+        button({14, 65, 146, 43}, "Built-in", Action::builtInProfiles, !context.namedProfiles && !context.extraProfiles);
+        button({167, 65, 146, 43}, "More", Action::moreProfiles, context.extraProfiles);
+        button({320, 65, 146, 43}, "My profiles", Action::myProfiles, context.namedProfiles);
         const bool canSave = context.namedProfiles && !context.choosingPowerOn;
         if (canSave) button({14, 270, 452, 44}, "Save current as preset", Action::saveCurrentProfile, true);
 
@@ -541,6 +543,12 @@ struct ScreenBuilder {
                 lv_obj_set_style_text_font(lv_obj_get_child(editButton, 0), &lv_font_montserrat_14, 0);
             }
         };
+        if (context.extraProfiles) {
+            for (unsigned i = 0; i < extraPresetCount; ++i) {
+                entry(extraPresets[i].name, static_cast<unsigned>(extraPresets[i].celsius), 0, firstExtraProfile + i);
+            }
+            return;
+        }
         if (!context.namedProfiles) {
             for (unsigned i = 0; i < presetCount; ++i) {
                 entry(profileName(i, cycle.settings), static_cast<unsigned>(presets[i].celsius), 0, i);
@@ -907,7 +915,7 @@ lv_coord_t* Ui::savedScroll() {
     case Page::options: return &optionsScroll_;
     case Page::settings: return &settingsScroll_;
     case Page::experimental: return &experimentalScroll_;
-    case Page::presets: return &profileScroll_[namedProfiles_ ? 1 : 0];
+    case Page::presets: return &profileScroll_[namedProfiles_ ? 1 : extraProfiles_ ? 2 : 0];
     default: return nullptr;
     }
 }
@@ -930,6 +938,7 @@ void Ui::show(Page page, const Cycle& cycle, const UiContext& context) {
     if (auto* position = savedScroll(); list_ && position) *position = lv_obj_get_scroll_y(list_);
     list_ = nullptr;
     namedProfiles_ = context.namedProfiles;
+    extraProfiles_ = context.extraProfiles;
     if (keepShell) {
         lv_obj_clean(content_);
     } else {

@@ -35,6 +35,22 @@ inline constexpr unsigned minDryingFan = 50; // Less airflow than this is not al
 inline constexpr unsigned savedProfileCount = 8;
 inline constexpr unsigned profileNameLength = 16;
 inline constexpr unsigned firstSavedProfile = customProfile + 1;
+// Added in R12. Their indices follow the saved profiles, so the older indices keep their meaning in flash and over UART.
+inline constexpr Preset extraPresets[]{
+    {"PLA-CF", 55, 45}, {"PETG-CF", 65, 50}, {"PCTG", 65, 50}, {"PVB", 50, 45}, {"HIPS", 70, 55},
+    {"PBT", 80, 60}, {"ABS-GF", 80, 60}, {"ASA-CF", 80, 60}, {"PC-ABS", 80, 60}, {"PET-CF", 80, 60},
+    {"PA6-CF", 80, 65}, {"PA12-CF", 80, 65}, {"PPA-CF", 80, 65},
+};
+inline constexpr unsigned extraPresetCount = sizeof extraPresets / sizeof extraPresets[0];
+inline constexpr unsigned firstExtraProfile = firstSavedProfile + savedProfileCount;
+inline constexpr unsigned profileCount = firstExtraProfile + extraPresetCount;
+constexpr bool savedProfile(unsigned profile) { return profile >= firstSavedProfile && profile < firstExtraProfile; }
+// The built-in preset of a profile index; nullptr for Custom and saved profiles.
+constexpr const Preset* builtInPreset(unsigned profile) {
+    if (profile < presetCount) return &presets[profile];
+    if (profile >= firstExtraProfile && profile < profileCount) return &extraPresets[profile - firstExtraProfile];
+    return nullptr;
+}
 inline constexpr unsigned powerOnOff = 0xff;
 inline constexpr unsigned powerOnLast = 0xfe;
 inline constexpr unsigned powerOnCountdownSeconds = 10;
@@ -118,7 +134,7 @@ struct Settings {
     }
 
     bool custom() const { return profile == customProfile; }
-    bool named() const { return profile >= firstSavedProfile; }
+    bool named() const { return savedProfile(profile); }
     const Filament& filament() const { return filaments[profile - firstSavedProfile]; }
     unsigned temperatureLimit() const { return highTemperature ? maxDryingTemperature : regularTemperatureLimit; }
     unsigned targetCelsius() const { return holdCelsius ? holdCelsius : dryingCelsius(); }

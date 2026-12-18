@@ -38,12 +38,12 @@ bool Filament::valid() const {
 unsigned Settings::dryingCelsius() const {
     auto requested = customTemperature;
     if (named()) requested = filament().temperature;
-    else if (!custom()) requested = static_cast<unsigned>(presets[profile].celsius);
+    else if (const auto* preset = builtInPreset(profile)) requested = static_cast<unsigned>(preset->celsius);
     return requested > temperatureLimit() ? temperatureLimit() : requested;
 }
 
 unsigned Settings::maintenanceCelsius() const {
-    if (profile < presetCount) return presets[profile].maintenance;
+    if (const auto* preset = builtInPreset(profile)) return preset->maintenance;
     const auto drying = dryingCelsius();
     if (drying < customTemperatureMin + 15) return customTemperatureMin;
     return drying - 15 > maintenanceMax ? maintenanceMax : drying - 15;
@@ -69,8 +69,8 @@ DryingProgram Settings::program() const {
 }
 
 bool Settings::hasProfile(unsigned index) const {
-    return index < firstSavedProfile ||
-           (index - firstSavedProfile < filaments.size() && filaments[index - firstSavedProfile].exists());
+    return index < firstSavedProfile || builtInPreset(index) ||
+           (savedProfile(index) && filaments[index - firstSavedProfile].exists());
 }
 
 bool Settings::setPowerOnProfile(unsigned index) {
@@ -96,7 +96,7 @@ bool Settings::valid() const {
     if (powerOnProfile != powerOnOff && powerOnProfile != powerOnLast &&
         (powerOnProfile == customProfile || !hasProfile(powerOnProfile))) return false;
     if (lastProgram.profile != powerOnOff &&
-        (lastProgram.profile >= firstSavedProfile + filaments.size() ||
+        (lastProgram.profile >= profileCount ||
          !validProgram(lastProgram.temperature, lastProgram.minutes, lastProgram.humidity, lastProgram.humidityHoldMinutes))) {
         return false;
     }

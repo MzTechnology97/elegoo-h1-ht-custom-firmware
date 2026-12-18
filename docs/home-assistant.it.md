@@ -2,7 +2,7 @@
 
 [English](home-assistant.md) · **Italiano**
 
-Revisione R11, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
+Revisione R12, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
 
 ## Come funziona
 
@@ -77,11 +77,11 @@ Tiene caldo il filamento mentre alimenta una stampante, finché non lo fermi. La
 
 | Materiale | Mantenimento |
 | --- | --- |
-| PLA, PVA | 45 °C |
-| PETG, TPU | 50 °C |
-| PP | 55 °C |
-| ABS, ASA, PET | 60 °C |
-| PC, PA, PAHT-CF | 65 °C |
+| PLA, PLA-CF, PVA, PVB | 45 °C |
+| PETG, PETG-CF, PCTG, TPU | 50 °C |
+| PP, HIPS | 55 °C |
+| ABS, ABS-GF, ASA, ASA-CF, PC-ABS, PET, PET-CF, PBT | 60 °C |
+| PC, PA, PAHT-CF, PA6-CF, PA12-CF, PPA-CF | 65 °C |
 | Custom e profili salvati | Temperatura di asciugatura − 15 °C, tra 45 e 65 °C |
 
 Sono valori di partenza scelti per questo fork, non dati del produttore. Verifica che il materiale non si ammorbidisca sulla bobina.

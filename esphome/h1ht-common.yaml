@@ -211,8 +211,8 @@ uart:
           id(humidity_target).publish_state(t.get("rh_target"));
           id(hold).publish_state(t.get("hold_min"));
           id(profile).publish_state(t.get("profile"));
-          const char* profiles[]={"PLA","PETG","TPU","ABS","ASA","PET","PP","PC","PA","PAHT-CF","PVA 80","PVA 45","Custom","Saved 1","Saved 2","Saved 3","Saved 4","Saved 5","Saved 6","Saved 7","Saved 8"};
-          if(t.integer("profile")<21) id(material_select).publish_state(profiles[t.integer("profile")]);
+          const char* profiles[]={"PLA","PETG","TPU","ABS","ASA","PET","PP","PC","PA","PAHT-CF","PVA 80","PVA 45","Custom","Saved 1","Saved 2","Saved 3","Saved 4","Saved 5","Saved 6","Saved 7","Saved 8","PLA-CF","PETG-CF","PCTG","PVB","HIPS","PBT","ABS-GF","ASA-CF","PC-ABS","PET-CF","PA6-CF","PA12-CF","PPA-CF"};
+          if(t.integer("profile")<34) id(material_select).publish_state(profiles[t.integer("profile")]);
           const char* rotations[]={"Off","Interval","Continuous"};
           if(t.integer("rotation")<3) {
             id(rotation).publish_state(rotations[t.integer("rotation")]);
@@ -659,7 +659,7 @@ number:
     name: "Profile index"
     internal: true  # Shown by the Dryer climate entity or a select instead.
     min_value: 0
-    max_value: 20
+    max_value: 33
     step: 1
     optimistic: false
     update_interval: never
@@ -824,13 +824,13 @@ select:
   - platform: template
     id: material_select
     name: "Filament profile"
-    options: ["PLA", "PETG", "TPU", "ABS", "ASA", "PET", "PP", "PC", "PA", "PAHT-CF", "PVA 80", "PVA 45", "Custom", "Saved 1", "Saved 2", "Saved 3", "Saved 4", "Saved 5", "Saved 6", "Saved 7", "Saved 8"]
+    options: ["PLA", "PETG", "TPU", "ABS", "ASA", "PET", "PP", "PC", "PA", "PAHT-CF", "PVA 80", "PVA 45", "Custom", "Saved 1", "Saved 2", "Saved 3", "Saved 4", "Saved 5", "Saved 6", "Saved 7", "Saved 8", "PLA-CF", "PETG-CF", "PCTG", "PVB", "HIPS", "PBT", "ABS-GF", "ASA-CF", "PC-ABS", "PET-CF", "PA6-CF", "PA12-CF", "PPA-CF"]
     optimistic: false
     update_interval: never
     set_action:
       - lambda: |-
-          const char* profiles[]={"PLA","PETG","TPU","ABS","ASA","PET","PP","PC","PA","PAHT-CF","PVA 80","PVA 45","Custom","Saved 1","Saved 2","Saved 3","Saved 4","Saved 5","Saved 6","Saved 7","Saved 8"};
-          for(int i=0;i<21;i++) if(x==profiles[i]) {
+          const char* profiles[]={"PLA","PETG","TPU","ABS","ASA","PET","PP","PC","PA","PAHT-CF","PVA 80","PVA 45","Custom","Saved 1","Saved 2","Saved 3","Saved 4","Saved 5","Saved 6","Saved 7","Saved 8","PLA-CF","PETG-CF","PCTG","PVB","HIPS","PBT","ABS-GF","ASA-CF","PC-ABS","PET-CF","PA6-CF","PA12-CF","PPA-CF"};
+          for(int i=0;i<34;i++) if(x==profiles[i]) {
             if(i==12) { id(command_result).publish_state("Edit program parameters to select Custom"); return; }
             id(send_command).execute("PROFILE", i);
             return;

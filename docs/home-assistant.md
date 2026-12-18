@@ -2,7 +2,7 @@
 
 **English** · [Italiano](home-assistant.it.md)
 
-Revision R11, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
+Revision R12, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
 
 ## How it fits together
 
@@ -77,11 +77,11 @@ Holds the filament warm while it feeds a printer, until you stop it. Rotation tu
 
 | Material | Hold |
 | --- | --- |
-| PLA, PVA | 45 °C |
-| PETG, TPU | 50 °C |
-| PP | 55 °C |
-| ABS, ASA, PET | 60 °C |
-| PC, PA, PAHT-CF | 65 °C |
+| PLA, PLA-CF, PVA, PVB | 45 °C |
+| PETG, PETG-CF, PCTG, TPU | 50 °C |
+| PP, HIPS | 55 °C |
+| ABS, ABS-GF, ASA, ASA-CF, PC-ABS, PET, PET-CF, PBT | 60 °C |
+| PC, PA, PAHT-CF, PA6-CF, PA12-CF, PPA-CF | 65 °C |
 | Custom and saved profiles | Drying temperature − 15 °C, between 45 and 65 °C |
 
 These are starting values chosen for this fork, not manufacturer data. Check that the material does not soften on the spool.
