@@ -20,22 +20,16 @@ Do not expose the native API, OTA or debug services to the Internet.
 
 ## Entities
 
-Names are the display names from the YAML. Entity IDs depend on your device name and history: check them on your system.
+Names are the display names from the YAML. Entity IDs depend on your device name and history: check them on your system. Each control exists once. On the device page, Home Assistant lists them in four groups:
 
-| Group | Entities |
+| Device page group | Entities |
 | --- | --- |
-| Temperature and moisture | Chamber temperature, Heater temperature, Chamber humidity, Dew point, Absolute humidity |
-| Cycle | Dryer phase, Dryer mode, Remaining time, Time at target, Fault code, Last command result |
-| Live hardware | Fan speed, Fan duty, Heater active, Lid open, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault |
-| Connection and permission | Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, WiFi RSSI, ESP uptime |
-| Buttons | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying, Reinstall dryer firmware |
-| Switches | Non-stop drying, Precision thermostat, Vents at intervals, Spool rotation enabled, Display economy |
-| Selects | Filament profile, Spool rotation |
-| Program | Target temperature (45–100 °C, 5 °C steps), Drying duration (30–5760 min, 30 min steps), Humidity target (0 = timed, up to 99%), Humidity hold (30 min steps), Profile index, Smart storage humidity (0 = off, 5–60%) |
-| Hardware | Manual fan duty (0–100%), Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5) |
-| Energy | Nominal heater power for estimate (0 = off), Estimated heater power, Estimated heater energy |
-| Firmware | Dryer firmware (update), Dryer firmware status |
-| UART diagnostics | ESP invalid telemetry frames, Dryer invalid command frames, Dryer dropped commands, Dryer UART overflow, Dryer UART TX abort |
+| Controls | **Dryer** (start, stop, target temperature and mode, see [Thermostat card](#thermostat-card)), Pause drying, Filament profile, Drying duration (30–5760 min, 30 min steps), Humidity target (0 = timed, up to 99%), Humidity hold (30 min steps), Spool rotation (Off / Interval / Continuous), Manual fan duty (0–100%) |
+| Sensors | Chamber temperature, Chamber humidity, Dew point, Absolute humidity, Dryer phase, Remaining time, Time at target, Last command result, Lid open, Estimated heater power, Estimated heater energy, Dryer firmware (update), Dryer firmware status |
+| Configuration | Smart storage humidity (0 = off, 5–60%), Vents at intervals, Precision thermostat, Display economy, Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5), Nominal heater power for estimate (0 = off), Reinstall dryer firmware |
+| Diagnostic | Heater temperature, Fan speed, Fan duty, Fault code, Heater active, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault, Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, Display economy available, Display backlight active, WiFi RSSI, ESP uptime, ESP reset reason, UART frame counters |
+
+**Removed in the December 2026 cleanup** because the Dryer card does the same: the buttons Start drying, Resume drying, Stop drying and Start print maintenance, the switches Non-stop drying and Spool rotation enabled, and Target temperature, Profile index and Dryer mode. After the ESPHome update Home Assistant shows them as unavailable: delete them from **Settings > Entities**, and move cards and automations to the Dryer entity (`climate.set_hvac_mode`, `climate.set_temperature`, `climate.set_preset_mode`).
 
 Every value is read back from the dryer, never assumed. A command that times out has an unknown result: look at the real state. There is no automatic retry.
 
@@ -48,8 +42,18 @@ The **Dryer** climate entity shows and controls the dryer's own thermostat. ESPH
 | Current temperature and humidity | Chamber readings; unknown while the dryer is offline |
 | Target, 45–100 °C in 5 °C steps | Temperature of the **heater**, see below. Works while idle, paused and during a cycle; during print maintenance it changes the hold temperature. It never starts heat |
 | Heat | Starts the program, or resumes a pause or an interrupted cycle. Needs Allow remote start and the usual checks |
-| Off | Stops the cycle |
+| Off | Stops the cycle, print maintenance or a smart storage run. During a dryer firmware transfer it cancels the transfer |
 | Heating / Idle / Off | Heater on / cycle open with the heater off, including a pause / no cycle |
+| Preset | The dryer's mode, see below |
+
+| Preset | What it does when chosen | Shown when |
+| --- | --- | --- |
+| Timed | The next start dries for Drying duration, or until Humidity target is held for Humidity hold. Choose it while the dryer is off; Heat starts it | the dryer is off or drying in this mode |
+| Non-stop | The next start dries with no end, until Off. Choose it while the dryer is off; Heat starts it | the dryer is off or drying in this mode |
+| Print maintenance | Starts at once: holds the spool warm, until Off. It replaces a running cycle | it is running |
+| Smart storage | Nothing: it starts by itself when Smart storage humidity is reached | the dryer started it |
+
+Pause is the only command the card does not have: use **Pause drying**, and Heat to resume.
 
 A single `climate.set_temperature` call with `hvac_mode: heat` only changes the temperature. Call `climate.set_hvac_mode` separately to start. While offline the card keeps its last mode, so also show **Dryer UART online**. **Last command result** gives the reason for a refusal.
 
@@ -69,7 +73,7 @@ A single `climate.set_temperature` call with `hvac_mode: heat` only changes the 
 
 ### Print maintenance
 
-Holds the filament warm while it feeds a printer, until you stop it. Rotation turns off. Start it from **Options** on the display, from **Start print maintenance**, or with the `start_print_maintenance` action and a temperature (0 = by material). It does not restart after a power loss. A normal drying start replaces it.
+Holds the filament warm while it feeds a printer, until you stop it. Rotation turns off. Start it from **Options** on the display, with the **Print maintenance** preset of the Dryer card, or with the `start_print_maintenance` action and a temperature (0 = by material). It does not restart after a power loss. A normal drying start replaces it.
 
 | Material | Hold |
 | --- | --- |
@@ -104,7 +108,7 @@ The ESP sends its address, signal, network name and Home Assistant link every 5 
 
 ### Rotation, recovery and display economy (R3)
 
-- Spool rotation is off on factory defaults, after STOP and after a normal end. The **Spool rotation enabled** switch brings back the last interval or continuous mode. Rotation is a global setting, not part of each profile.
+- Spool rotation is off on factory defaults, after STOP and after a normal end. **Spool rotation** chooses Off, Interval or Continuous. Rotation is a global setting, not part of each profile.
 - After a real power loss, an interrupted timed cycle resumes with its remaining time, even if idle startup is off. Manual pause, faults, non-stop mode and software resets are not resumed. No network reconnect starts a cycle.
 - **Display economy** keeps the backlight off during remote use; a touch wakes it for 30 seconds, and faults and the lid still wake it. It switches only the backlight, not the LCD; no current saving is measured.
 
@@ -136,7 +140,7 @@ Two updates exist:
 - **ESPHome firmware:** normal ESPHome OTA, compiled in Home Assistant.
 - **Dryer firmware:** the Update entity sends the dryer image contained in the ESPHome firmware to the GD32. **Dryer firmware status** shows the stage, the reason for a refusal and the result.
 
-A new dryer release therefore needs an ESPHome update first. Installation is always manual and takes about 8 minutes. During it other commands are refused; **Stop drying** cancels the transfer. Conditions and recovery: [remote firmware update](remote-firmware-update.md).
+A new dryer release therefore needs an ESPHome update first. Installation is always manual and takes about 8 minutes. During it other commands are refused; turning the Dryer card **Off** cancels the transfer. Conditions and recovery: [remote firmware update](remote-firmware-update.md).
 
 ## Checks still open
 

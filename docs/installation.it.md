@@ -206,6 +206,6 @@ Nulla si installa da solo e dopo un aggiornamento non parte nessun ciclo.
 | Manca la corrente durante i 15 secondi | Installazione a metà | Ridai corrente: riprende da sola |
 | "No telemetry after the restart" | Non è ripartito, o si è perso il collegamento | Aspetta 2 minuti e guarda il display; se è morto, recupera da microSD |
 
-**Annullare:** premi **Stop drying** durante l'invio. Dopo l'inizio dell'installazione non si può più annullare.
+**Annullare:** spegni la scheda **Dryer** durante l'invio. Dopo l'inizio dell'installazione non si può più annullare.
 
 **Recupero da microSD:** ripeti la fase 1 con questo firmware, oppure con il pacchetto originale v1.2.5. Copia sempre i file da capo, perché l'asciugatore può modificarli. Poi rifai la fase 3.

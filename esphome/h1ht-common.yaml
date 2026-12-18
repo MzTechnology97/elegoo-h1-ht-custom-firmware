@@ -210,7 +210,8 @@ uart:
             id(storage_humidity).publish_state(t.get("storage"));
             id(vent_interval).publish_state(t.has("vents") && t.integer("vents")!=0);
           } else id(dryer_mode).publish_state("Unknown");
-          id(dryer_climate).on_telemetry(id(chamber).state, id(rh).state, t.get("target_C"), t.integer("phase"), t.integer("heat_on") != 0);
+          const int climate_mode = t.has("mode") && t.has("precise") && t.has("storage") && t.integer("mode")<4 ? static_cast<int>(t.integer("mode")) : -1;
+          id(dryer_climate).on_telemetry(id(chamber).state, id(rh).state, t.get("target_C"), t.integer("phase"), t.integer("heat_on") != 0, climate_mode);
           if (id(pending_id) && t.integer("ack_id")==id(pending_id)) {
             id(pending_id)=0;
             const char* results[]={"No result","OK","Busy","Invalid value","Safety interlock","Local confirmation required","Failed"};
@@ -244,6 +245,13 @@ climate:
           const auto temperature = x.get_target_temperature();
           if (mode.has_value() && *mode == climate::CLIMATE_MODE_OFF) {
             id(send_command).execute("STOP", 0);
+          } else if (x.has_custom_preset()) {
+            // Timed and Non-stop choose how the next cycle runs; Print maintenance starts holding at once.
+            const auto preset = x.get_custom_preset();
+            if (preset == "Print maintenance") id(send_command).execute("MAINTAIN", 0);
+            else if (preset == "Non-stop") id(send_command).execute("NONSTOP", 1);
+            else if (preset == "Timed") id(send_command).execute("NONSTOP", 0);
+            else id(command_result).publish_state("Smart storage starts by itself: set Smart storage humidity");
           } else if (temperature.has_value()) {
             // A new temperature never starts heat, even when the same call also asks for it.
             id(send_command).execute("TEMP", lroundf(*temperature));
@@ -363,6 +371,7 @@ sensor:
   - platform: template
     id: heater
     name: "Heater temperature"
+    entity_category: diagnostic
     update_interval: never
     accuracy_decimals: 1
     unit_of_measurement: "°C"
@@ -377,12 +386,14 @@ sensor:
   - platform: template
     id: fan_rpm
     name: "Fan speed"
+    entity_category: diagnostic
     update_interval: never
     accuracy_decimals: 0
     unit_of_measurement: "rpm"
   - platform: template
     id: fan_pwm
     name: "Fan duty"
+    entity_category: diagnostic
     update_interval: never
     accuracy_decimals: 0
     unit_of_measurement: "%"
@@ -396,6 +407,7 @@ sensor:
   - platform: template
     id: notice
     name: "Fault code"
+    entity_category: diagnostic
     update_interval: never
     accuracy_decimals: 0
   - platform: template
@@ -474,9 +486,11 @@ sensor:
     state_class: total_increasing
   - platform: wifi_signal
     name: "WiFi RSSI"
+    entity_category: diagnostic
     update_interval: 60s
   - platform: uptime
     name: "ESP uptime"
+    entity_category: diagnostic
 binary_sensor:
   - platform: template
     id: display_available
@@ -485,12 +499,15 @@ binary_sensor:
   - platform: template
     id: display_backlight
     name: "Display backlight active"
+    entity_category: diagnostic
   - platform: template
     id: armed
     name: "Local remote start permission"
+    entity_category: diagnostic
   - platform: template
     id: dryer_link
     name: "Dryer UART online"
+    entity_category: diagnostic
     device_class: connectivity
   - platform: template
     id: lid
@@ -499,24 +516,30 @@ binary_sensor:
   - platform: template
     id: heating
     name: "Heater active"
+    entity_category: diagnostic
     device_class: heat
   - platform: template
     id: exhaust
     name: "Exhaust closed"
+    entity_category: diagnostic
   - platform: template
     id: inlet
     name: "Inlet closed"
+    entity_category: diagnostic
   - platform: template
     id: exhaust_fault
     name: "Exhaust fault"
+    entity_category: diagnostic
     device_class: problem
   - platform: template
     id: inlet_fault
     name: "Inlet fault"
+    entity_category: diagnostic
     device_class: problem
   - platform: template
     id: ready
     name: "Remote start ready"
+    entity_category: diagnostic
 # Tells a power dip from a crash when the gateway restarts on its own.
 debug:
 
@@ -524,6 +547,7 @@ text_sensor:
   - platform: debug
     reset_reason:
       name: "ESP reset reason"
+      entity_category: diagnostic
   - platform: template
     id: phase
     name: "Dryer phase"
@@ -531,6 +555,7 @@ text_sensor:
   - platform: template
     id: dryer_mode
     name: "Dryer mode"
+    internal: true  # Shown by the Dryer climate entity or a select instead.
     update_interval: never
   - platform: template
     id: command_result
@@ -540,6 +565,7 @@ number:
   - platform: template
     id: target
     name: "Target temperature"
+    internal: true  # Shown by the Dryer climate entity or a select instead.
     min_value: 45
     max_value: 100
     step: 5
@@ -596,6 +622,7 @@ number:
   - platform: template
     id: profile
     name: "Profile index"
+    internal: true  # Shown by the Dryer climate entity or a select instead.
     min_value: 0
     max_value: 20
     step: 1
@@ -623,6 +650,7 @@ number:
   - platform: template
     id: rotation_speed
     name: "Rotation speed"
+    entity_category: config
     min_value: 50
     max_value: 200
     step: 25
@@ -638,6 +666,7 @@ number:
   - platform: template
     id: storage_humidity
     name: "Smart storage humidity"
+    entity_category: config
     min_value: 0
     max_value: 60
     step: 5
@@ -652,6 +681,7 @@ number:
   - platform: template
     id: rotation_runs
     name: "Rotation runs per interval"
+    entity_category: config
     min_value: 1
     max_value: 5
     step: 1
@@ -678,6 +708,7 @@ switch:
   - platform: template
     id: vent_interval
     name: "Vents at intervals"
+    entity_category: config
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -693,6 +724,7 @@ switch:
   - platform: template
     id: non_stop
     name: "Non-stop drying"
+    internal: true  # Shown by the Dryer climate entity or a select instead.
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -708,6 +740,7 @@ switch:
   - platform: template
     id: precision
     name: "Precision thermostat"
+    entity_category: config
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -723,6 +756,7 @@ switch:
   - platform: template
     id: display_economy
     name: "Display economy"
+    entity_category: config
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -738,6 +772,7 @@ switch:
   - platform: template
     id: rotation_enabled
     name: "Spool rotation enabled"
+    internal: true  # Shown by the Dryer climate entity or a select instead.
     optimistic: false
     restore_mode: DISABLED
     turn_on_action:
@@ -787,37 +822,9 @@ button:
           id: dryer_firmware
           force_update: true
   - platform: template
-    name: "Start drying"
-    on_press:
-      - script.execute:
-          id: send_command
-          verb: "START"
-          arg: 0
-  - platform: template
-    name: "Start print maintenance"
-    on_press:
-      - script.execute:
-          id: send_command
-          verb: "MAINTAIN"
-          arg: 0
-  - platform: template
     name: "Pause drying"
     on_press:
       - script.execute:
           id: send_command
           verb: "PAUSE"
-          arg: 0
-  - platform: template
-    name: "Resume drying"
-    on_press:
-      - script.execute:
-          id: send_command
-          verb: "RESUME"
-          arg: 0
-  - platform: template
-    name: "Stop drying"
-    on_press:
-      - script.execute:
-          id: send_command
-          verb: "STOP"
           arg: 0

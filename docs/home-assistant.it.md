@@ -20,22 +20,16 @@ Non esporre su Internet l'API nativa, l'OTA o i servizi di debug.
 
 ## Entità
 
-I nomi sono quelli visualizzati nel YAML. Gli ID delle entità dipendono dal nome del dispositivo e dalla cronologia: verificali sul tuo sistema.
+I nomi sono quelli visualizzati nel YAML. Gli ID delle entità dipendono dal nome del dispositivo e dalla cronologia: verificali sul tuo sistema. Ogni comando esiste una volta sola. Nella pagina del dispositivo Home Assistant li divide in quattro gruppi:
 
-| Gruppo | Entità |
+| Gruppo nella pagina del dispositivo | Entità |
 | --- | --- |
-| Temperatura e umidità | Chamber temperature, Heater temperature, Chamber humidity, Dew point, Absolute humidity |
-| Ciclo | Dryer phase, Dryer mode, Remaining time, Time at target, Fault code, Last command result |
-| Hardware in tempo reale | Fan speed, Fan duty, Heater active, Lid open, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault |
-| Connessione e permessi | Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, WiFi RSSI, ESP uptime |
-| Pulsanti | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying, Reinstall dryer firmware |
-| Interruttori | Non-stop drying, Precision thermostat, Vents at intervals, Spool rotation enabled, Display economy |
-| Selettori | Filament profile, Spool rotation |
-| Programma | Target temperature (45–100 °C, a passi di 5 °C), Drying duration (30–5760 min, a passi di 30 min), Humidity target (0 = a tempo, fino a 99%), Humidity hold (a passi di 30 min), Profile index, Smart storage humidity (0 = spento, 5–60%) |
-| Hardware | Manual fan duty (0–100%), Rotation speed (50–200%, a passi di 25%), Rotation runs per interval (1–5) |
-| Energia | Nominal heater power for estimate (0 = spento), Estimated heater power, Estimated heater energy |
-| Firmware | Dryer firmware (update), Dryer firmware status |
-| Diagnostica UART | ESP invalid telemetry frames, Dryer invalid command frames, Dryer dropped commands, Dryer UART overflow, Dryer UART TX abort |
+| Controlli | **Dryer** (avvio, arresto, temperatura target e modalità, vedi [Scheda termostato](#scheda-termostato)), Pause drying, Filament profile, Drying duration (30–5760 min, a passi di 30 min), Humidity target (0 = a tempo, fino a 99%), Humidity hold (a passi di 30 min), Spool rotation (Off / Interval / Continuous), Manual fan duty (0–100%) |
+| Sensori | Chamber temperature, Chamber humidity, Dew point, Absolute humidity, Dryer phase, Remaining time, Time at target, Last command result, Lid open, Estimated heater power, Estimated heater energy, Dryer firmware (update), Dryer firmware status |
+| Configurazione | Smart storage humidity (0 = spento, 5–60%), Vents at intervals, Precision thermostat, Display economy, Rotation speed (50–200%, a passi di 25%), Rotation runs per interval (1–5), Nominal heater power for estimate (0 = spento), Reinstall dryer firmware |
+| Diagnostica | Heater temperature, Fan speed, Fan duty, Fault code, Heater active, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault, Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, Display economy available, Display backlight active, WiFi RSSI, ESP uptime, ESP reset reason, contatori dei frame UART |
+
+**Tolti con il riordino di dicembre 2026** perché la scheda Dryer fa la stessa cosa: i pulsanti Start drying, Resume drying, Stop drying e Start print maintenance, gli interruttori Non-stop drying e Spool rotation enabled, e Target temperature, Profile index e Dryer mode. Dopo l'aggiornamento di ESPHome Home Assistant li mostra come non disponibili: eliminali da **Impostazioni > Entità**, e sposta schede e automazioni sull'entità Dryer (`climate.set_hvac_mode`, `climate.set_temperature`, `climate.set_preset_mode`).
 
 Ogni valore viene riletto dall'asciugatore, mai dato per scontato. Un comando andato in timeout ha un esito sconosciuto: guarda lo stato reale. Non c'è nessun nuovo tentativo automatico.
 
@@ -48,8 +42,18 @@ L'entità climate **Dryer** mostra e controlla il termostato dell'asciugatore. E
 | Temperatura e umidità attuali | Letture della camera; sconosciute mentre l'asciugatore è offline |
 | Target, 45–100 °C a passi di 5 °C | Temperatura del **riscaldatore**, vedi sotto. Funziona da fermo, in pausa e durante un ciclo; durante il Print maintenance (mantenimento stampa) cambia la temperatura di mantenimento. Non avvia mai il calore |
 | Heat | Avvia il programma, oppure riprende una pausa o un ciclo interrotto. Richiede Allow remote start e i soliti controlli |
-| Off | Ferma il ciclo |
+| Off | Ferma il ciclo, il mantenimento stampa o un avvio di smart storage. Durante l'invio di un firmware all'asciugatore annulla l'invio |
 | Heating / Idle / Off | Riscaldatore acceso / ciclo aperto con riscaldatore spento, compresa una pausa / nessun ciclo |
+| Preset | La modalità dell'asciugatore, vedi sotto |
+
+| Preset | Cosa fa quando lo scegli | Compare quando |
+| --- | --- | --- |
+| Timed (a tempo) | Il prossimo avvio asciuga per Drying duration, oppure finché Humidity target resta raggiunta per Humidity hold. Sceglilo ad asciugatore spento; Heat lo avvia | l'asciugatore è spento o asciuga in questa modalità |
+| Non-stop | Il prossimo avvio asciuga senza fine, fino a Off. Sceglilo ad asciugatore spento; Heat lo avvia | l'asciugatore è spento o asciuga in questa modalità |
+| Print maintenance (mantenimento stampa) | Parte subito: tiene calda la bobina fino a Off. Sostituisce un ciclo in corso | è in corso |
+| Smart storage | Niente: parte da solo quando l'umidità arriva a Smart storage humidity | l'ha avviato l'asciugatore |
+
+La pausa è l'unico comando che la scheda non ha: usa **Pause drying**, e Heat per riprendere.
 
 Una sola chiamata `climate.set_temperature` con `hvac_mode: heat` cambia soltanto la temperatura. Per avviare, chiama `climate.set_hvac_mode` separatamente. Da offline la scheda mantiene l'ultima modalità, quindi mostra anche **Dryer UART online**. **Last command result** indica il motivo di un rifiuto.
 
@@ -69,7 +73,7 @@ Una sola chiamata `climate.set_temperature` con `hvac_mode: heat` cambia soltant
 
 ### Print maintenance (mantenimento stampa)
 
-Tiene caldo il filamento mentre alimenta una stampante, finché non lo fermi. La rotazione si spegne. Avvialo da **Options** sul display, da **Start print maintenance**, oppure con l'azione `start_print_maintenance` e una temperatura (0 = in base al materiale). Non riparte dopo un'interruzione di corrente. Un normale avvio dell'asciugatura lo sostituisce.
+Tiene caldo il filamento mentre alimenta una stampante, finché non lo fermi. La rotazione si spegne. Avvialo da **Options** sul display, con il preset **Print maintenance** della scheda Dryer, oppure con l'azione `start_print_maintenance` e una temperatura (0 = in base al materiale). Non riparte dopo un'interruzione di corrente. Un normale avvio dell'asciugatura lo sostituisce.
 
 | Materiale | Mantenimento |
 | --- | --- |
@@ -104,7 +108,7 @@ L'ESP invia ogni 5 secondi il proprio indirizzo, il segnale, il nome della rete 
 
 ### Rotazione, ripristino e display economy (R3)
 
-- La rotazione della bobina è spenta con le impostazioni di fabbrica, dopo STOP e dopo una fine normale. L'interruttore **Spool rotation enabled** ripristina l'ultima modalità a intervalli o continua. La rotazione è un'impostazione globale, non fa parte di ogni profilo.
+- La rotazione della bobina è spenta con le impostazioni di fabbrica, dopo STOP e dopo una fine normale. **Spool rotation** sceglie Off, Interval o Continuous. La rotazione è un'impostazione globale, non fa parte di ogni profilo.
 - Dopo una vera interruzione di corrente, un ciclo a tempo interrotto riprende con il tempo rimasto, anche se l'avvio da fermo è disattivato. Pausa manuale, errori, modalità non-stop e reset software non vengono ripresi. Nessuna riconnessione di rete avvia un ciclo.
 - **Display economy** tiene spenta la retroilluminazione durante l'uso da remoto; un tocco la riaccende per 30 secondi, e gli errori e il coperchio la riaccendono comunque. Commuta solo la retroilluminazione, non l'LCD; non è misurato alcun risparmio di corrente.
 
@@ -136,7 +140,7 @@ Esistono due aggiornamenti:
 - **Firmware ESPHome:** normale OTA di ESPHome, compilato in Home Assistant.
 - **Firmware dell'asciugatore:** l'entità Update invia al GD32 l'immagine dell'asciugatore contenuta nel firmware ESPHome. **Dryer firmware status** mostra la fase, il motivo di un rifiuto e il risultato.
 
-Una nuova versione per l'asciugatore richiede quindi prima un aggiornamento di ESPHome. L'installazione è sempre manuale e dura circa 8 minuti. Durante questo tempo gli altri comandi vengono rifiutati; **Stop drying** annulla il trasferimento. Condizioni e ripristino: [aggiornamento remoto](remote-firmware-update.it.md).
+Una nuova versione per l'asciugatore richiede quindi prima un aggiornamento di ESPHome. L'installazione è sempre manuale e dura circa 8 minuti. Durante questo tempo gli altri comandi vengono rifiutati; spegnere la scheda Dryer (**Off**) annulla il trasferimento. Condizioni e ripristino: [aggiornamento remoto](remote-firmware-update.it.md).
 
 ## Verifiche ancora aperte
 

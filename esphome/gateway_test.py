@@ -42,21 +42,22 @@ interval:
           auto *c = id(dryer_climate);
           auto heat = [&](climate::ClimateMode mode) { auto call = c->make_call(); call.set_mode(mode); call.perform(); };
           auto temperature = [&](float value) { auto call = c->make_call(); call.set_target_temperature(value); call.perform(); };
+          auto preset = [&](const char *value) { auto call = c->make_call(); call.set_preset(value); call.perform(); };
           // Act while the dryer is sending its next line: the worst moment for a command.
           if (millis() - id(last_rx) < 500) return;
           if (!id(dryer_link).state || millis() - id(at) < 3000 || id(pending_id) || id(step) > 11) return;
           if (id(step) == 11 && !id(vent_interval).state) return;  // The dryer must report the new setting.
-          ESP_LOGI("test", "step %d: %s|%s|%.0f|%s|", id(step), id(phase).state.c_str(), id(dryer_mode).state.c_str(),
-                   c->target_temperature, id(command_result).state.c_str());
+          ESP_LOGI("test", "step %d: %s|%s|%.0f|%s|%s|", id(step), id(phase).state.c_str(), id(dryer_mode).state.c_str(),
+                   c->target_temperature, id(command_result).state.c_str(), c->get_custom_preset().str().c_str());
           id(at) = millis();
           switch (id(step)++) {
             case 0: { auto call = c->make_call(); call.set_target_temperature(95); call.set_mode(climate::CLIMATE_MODE_HEAT); call.perform(); } break;
             case 1: heat(climate::CLIMATE_MODE_HEAT); break;
             case 2: temperature(70); break;
             case 3: id(send_command).execute("STOP", 0); break;
-            case 4: id(non_stop).turn_on(); break;
+            case 4: preset("Non-stop"); break;
             case 5: heat(climate::CLIMATE_MODE_HEAT); break;
-            case 6: id(send_command).execute("MAINTAIN", 0); break;
+            case 6: preset("Print maintenance"); break;
             case 7: temperature(60); break;
             case 8: { auto call = id(storage_humidity).make_call(); call.set_value(35); call.perform(); } break;
             case 9: heat(climate::CLIMATE_MODE_OFF); break;
@@ -65,18 +66,18 @@ interval:
 """
 
 EXPECTED = [
-    "Idle|Timed|65||",
-    "Idle|Timed|95|OK|",  # A new temperature never starts heat.
-    "Drying|Timed|95|OK|",
-    "Drying|Timed|70|OK|",
-    "Idle|Timed|70|OK|",
-    "Idle|Non-stop|70|OK|",
-    "Drying|Non-stop|70|OK|",
-    "Drying|Print maintenance|55|OK|",
-    "Drying|Print maintenance|60|OK|",
-    "Drying|Print maintenance|60|OK|",
-    "Idle|Timed|70|OK|",
-    "Idle|Timed|70|OK|",
+    "Idle|Timed|65||Timed|",
+    "Idle|Timed|95|OK|Timed|",  # A new temperature never starts heat.
+    "Drying|Timed|95|OK|Timed|",
+    "Drying|Timed|70|OK|Timed|",
+    "Idle|Timed|70|OK|Timed|",
+    "Idle|Non-stop|70|OK|Non-stop|",
+    "Drying|Non-stop|70|OK|Non-stop|",
+    "Drying|Print maintenance|55|OK|Print maintenance|",
+    "Drying|Print maintenance|60|OK|Print maintenance|",
+    "Drying|Print maintenance|60|OK|Print maintenance|",
+    "Idle|Timed|70|OK|Timed|",
+    "Idle|Timed|70|OK|Timed|",
 ]
 
 

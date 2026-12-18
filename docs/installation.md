@@ -206,6 +206,6 @@ Nothing installs by itself and no cycle starts after an update.
 | Power lost during the 15 seconds | Installation half done | Power on again: it resumes by itself |
 | "No telemetry after the restart" | It did not restart, or the link was lost | Wait 2 minutes and look at the display; if it is dead, recover from microSD |
 
-**Cancel:** press **Stop drying** while sending. Once installation has started it cannot be cancelled.
+**Cancel:** turn the **Dryer** card off while sending. Once installation has started it cannot be cancelled.
 
 **Recovery from microSD:** repeat step 1 with this firmware, or with the factory v1.2.5 package. Always copy the files fresh, because the dryer may change them. Then redo step 3.
