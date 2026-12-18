@@ -173,6 +173,13 @@ A dashboard card made for this dryer: status, time left, temperature and humidit
 
 From card 1.2.0 the dryer is a scalable, inline vector illustration, with a rotating spool during an active cycle when Interval or Continuous rotation is selected, orange accents when the actual Heater active sensor is on, and a muted appearance while offline. Rotation is an indication of the configured mode, not live motor movement; the gateway does not report instantaneous spool rotation. The illustration respects reduced-motion preferences. Temperature, humidity, cycle progress, heater, fan and lid have a responsive layout for dark and light themes. The previous static illustration remains available with `illustration: static`.
 
+The card on the real dryer during a drying cycle with continuous rotation: heater on (left) and heater pausing at temperature (right).
+
+<p align="center">
+  <img src="images/ha-card-anim-dark.gif" width="380" alt="Animated dryer card: the spool turns and the heater glows orange">
+  <img src="images/ha-card-anim-light.gif" width="380" alt="Animated dryer card in the light theme: the spool turns while the heater pauses">
+</p>
+
 <p align="center">
   <img src="images/ha-card.png" width="380" alt="Dryer card in Home Assistant, dark theme">
   <img src="images/ha-card-light.png" width="380" alt="Dryer card in Home Assistant, light theme">

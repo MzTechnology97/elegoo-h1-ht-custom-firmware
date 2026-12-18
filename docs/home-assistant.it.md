@@ -173,6 +173,13 @@ Una scheda per la dashboard fatta per questo asciugatore: stato, tempo rimanente
 
 Dalla scheda 1.2.0 l'asciugatore è disegnato in formato vettoriale integrato: la bobina ruota graficamente durante un ciclo attivo con rotazione Intervalli o Continua, i dettagli diventano arancioni quando il sensore Heater active conferma il riscaldamento e l'immagine si attenua quando il dryer è offline. La rotazione è indicativa della modalità impostata, non del movimento effettivo del motore: il gateway non comunica in tempo reale la rotazione della bobina. L'animazione rispetta la preferenza di movimento ridotto. Temperatura, umidità, avanzamento, riscaldatore, ventola e coperchio hanno un layout responsivo per temi chiari e scuri. L'illustrazione statica precedente resta disponibile con `illustration: static`.
 
+La scheda sull'asciugatore vero durante un'asciugatura con rotazione continua: riscaldatore acceso (a sinistra) e riscaldatore in pausa perché la temperatura è raggiunta (a destra).
+
+<p align="center">
+  <img src="images/ha-card-anim-dark.gif" width="380" alt="Scheda animata: la bobina gira e il riscaldatore si illumina di arancione">
+  <img src="images/ha-card-anim-light.gif" width="380" alt="Scheda animata con tema chiaro: la bobina gira mentre il riscaldatore è in pausa">
+</p>
+
 <p align="center">
   <img src="images/ha-card.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema scuro">
   <img src="images/ha-card-light.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema chiaro">

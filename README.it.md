@@ -62,6 +62,10 @@ La [scheda dell'asciugatore](docs/home-assistant.it.md#scheda-dellasciugatore) i
   <img src="docs/images/ha-card-light.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema chiaro">
 </p>
 
+<p align="center">
+  <img src="docs/images/ha-card-anim-dark.gif" width="380" alt="Scheda animata durante un'asciugatura: la bobina gira e il riscaldatore si illumina di arancione">
+</p>
+
 Pagine del touchscreen di R14, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
 
 <p align="center">
