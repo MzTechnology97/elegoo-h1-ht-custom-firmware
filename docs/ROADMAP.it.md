@@ -27,7 +27,7 @@ Stato: 2026-12-18. Obiettivo: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP826
 | R9 | Velocità fissa della ventola durante un ciclo | Funziona su un asciugatore reale: circa 7000 giri/min al 100%, camera a circa 67 °C con obiettivo di 90 °C |
 | R10 | Prese d'aria a intervalli durante l'asciugatura | Funziona su un asciugatore reale: camera più calda di soli 0,6 °C circa; effetto sull'asciugatura non misurato |
 | R11 | La pagina About cita l'autore originale e questo fork; documentazione in inglese e italiano | Test software superati; installato sull'asciugatore via Wi-Fi tramite il D1 Mini il 18 dicembre 2026 (circa 8 minuti, impostazioni conservate) |
-| R12 | 13 materiali predefiniti in più: PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF; modalità dell'asciugatore come preset della scheda Dryer; entità duplicate tolte | Test software superati; non ancora installato sull'asciugatore |
+| R12 | 13 materiali predefiniti in più: PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF; modalità dell'asciugatore come preset della scheda Dryer; entità duplicate tolte | Test software superati; installato sull'asciugatore via Wi-Fi tramite il D1 Mini il 18 dicembre 2026 (circa 8 minuti, impostazioni conservate) |
 | R13 | Smart storage per materiale, integrazione con PrintBuddy e flussi avanzati opzionali | Pianificato |
 
 I numeri sono tappe proposte, non date di rilascio. Le dipendenze e i test hardware hanno la precedenza.
