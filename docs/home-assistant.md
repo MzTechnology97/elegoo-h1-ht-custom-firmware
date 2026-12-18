@@ -2,7 +2,7 @@
 
 **English** · [Italiano](home-assistant.it.md)
 
-Revision R14, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
+Revision R15, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
 
 ## How it fits together
 
@@ -117,6 +117,8 @@ When the chosen printer starts printing, the dryer starts print maintenance at t
 Copy the file to `/config/packages/`, change the entity IDs of the printers to yours and restart Home Assistant. The [dryer card](#dryer-card) shows both helpers.
 
 ### Smart storage
+
+Since R15, turning Smart storage on from Home Assistant needs **Allow remote start** on the display, because a storage run heats by itself; without it the dryer refuses the change. Turning it off always works.
 
 **Smart storage level** is the chamber humidity at which the dryer starts by itself: Off, **By material**, or a fixed 5–60%. A run starts when the lid is closed, humidity stays at or above the level for 5 minutes and nobody has touched the display for 60 seconds. It holds the maintenance temperature for 2 hours, or the material's time, and ends at most 2 hours later. The next check comes at least 2 hours later, because warm air reads low humidity. After power-on it waits 10 minutes. STOP ends the current run and leaves the mode on. A fault blocks further runs until it is acknowledged.
 

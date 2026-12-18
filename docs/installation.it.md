@@ -18,7 +18,7 @@ Dettagli tecnici dell'aggiornamento: [remote-firmware-update.it.md](remote-firmw
 - [ ] microSD SDHC da 4 a 32 GB, formattata FAT32. Nella prova una da 2 GB è stata ignorata, una da 32 GB ha funzionato.
 - [ ] Un Wemos D1 Mini (ESP8266) già attivo in Home Assistant con [elegoo-h1-ht-d1-mini.yaml](../esphome/elegoo-h1-ht-d1-mini.yaml). Vedi la [configurazione ESPHome](../esphome/README.it.md).
 - [ ] Multimetro, 4 fili corti con connettore femmina da 2,54 mm, 2 resistenze da 1 kΩ, condensatori da 470 µF e 100 nF.
-- [ ] Il pacchetto `ELEGOO_H1_HT_Beta_0.21_Remote-R14.zip`. Si scarica dalla [pagina Releases](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases), oppure si crea con `make package` (vedi il [README](../README.it.md#compilare-dal-sorgente)) e finisce in `firmware/build/`.
+- [ ] Il pacchetto `ELEGOO_H1_HT_Beta_0.21_Remote-R15.zip`. Si scarica dalla [pagina Releases](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases), oppure si crea con `make package` (vedi il [README](../README.it.md#compilare-dal-sorgente)) e finisce in `firmware/build/`.
 - [ ] Il pacchetto originale ELEGOO v1.2.5, da tenere per tornare indietro: [guida ELEGOO](https://wiki.elegoo.com/en/filament-dryer/h1-ht/firmware-update-guide).
 
 ## Fase 1: prima installazione da microSD
@@ -29,7 +29,7 @@ Dettagli tecnici dell'aggiornamento: [remote-firmware-update.it.md](remote-firmw
 4. Appoggia l'asciugatore su un fianco, togli le quattro viti del coperchio inferiore e solleva piano la parte davanti del vassoio interno. Lo slot è in alto, dietro il display. Attento ai cavi.
 5. Inserisci la microSD con i contatti verso il display, fino al clic. Richiudi.
 6. Rimettilo in piedi e accendi. L'aggiornamento parte da solo: **non spegnere e non togliere la scheda** finché non si riavvia.
-7. In **Settings > About** deve comparire **Beta 0.21-R14**, con entrambi gli autori.
+7. In **Settings > About** deve comparire **Beta 0.21-R15**, con entrambi gli autori.
 
 L'installazione da microSD può cancellare impostazioni e profili: segnati prima quelli che ti servono.
 
@@ -111,7 +111,7 @@ La misura è indicativa e non vede i cali più brevi.
 3. In Home Assistant controlla:
    - [ ] **Dryer UART online** acceso;
    - [ ] temperatura e umidità credibili;
-   - [ ] **Dryer firmware** con versione installata **R14**;
+   - [ ] **Dryer firmware** con versione installata **R15**;
    - [ ] **ESP invalid telemetry frames** che non cresce di continuo;
    - [ ] sul display, in basso a sinistra, l'icona Wi-Fi è verde acqua. Toccala per vedere rete, indirizzo IP e segnale.
 
@@ -129,7 +129,7 @@ Se uno di questi controlli fallisce non passare alla fase 4: vedi la tabella dei
 
 ## Fase 4: prova dell'aggiornamento remoto
 
-Se l'asciugatore ha una versione precedente, Home Assistant propone **R14**: usa il pulsante **Installa** di **Dryer firmware** al posto di quello del punto 2. Con R14 già installato Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda la stessa versione.
+Se l'asciugatore ha una versione precedente, Home Assistant propone **R15**: usa il pulsante **Installa** di **Dryer firmware** al posto di quello del punto 2. Con R15 già installato Home Assistant propone solo versioni più nuove. Per provare il percorso senza aspettarne una c'è il pulsante **Reinstall dryer firmware**, che rimanda la stessa versione.
 
 Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
 
@@ -142,7 +142,7 @@ Resta accanto all'asciugatore, con la spina raggiungibile e la camera vuota.
 Controlla dopo il riavvio:
 
 - [ ] lo schermo si è davvero spento e riacceso (la versione è la stessa, quindi è la prova che ha installato);
-- [ ] **Settings > About** mostra Beta 0.21-R14;
+- [ ] **Settings > About** mostra Beta 0.21-R15;
 - [ ] UART, Allow remote start e profili sono rimasti;
 - [ ] nessun ciclo è partito e il riscaldatore è spento.
 

@@ -4,7 +4,7 @@
 
 Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware) per l'**asciugatore di filamento ELEGOO H1 HT** aggiunge il controllo via Wi-Fi. Un Wemos D1 Mini montato dentro l'asciugatore fa girare ESPHome. Così Home Assistant può fare tutto quello che fa il touchscreen, e il firmware dell'asciugatore si aggiorna senza riaprirlo.
 
-**Versione attuale: Beta 0.21-R14** · sperimentale · [Licenza MIT](LICENSE)
+**Versione attuale: Beta 0.21-R15** · sperimentale · [Licenza MIT](LICENSE)
 
 [![Apri Home Assistant e aggiungi la scheda dell'asciugatore dal Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MzTechnology97&repository=elegoo-h1-ht-custom-firmware&category=plugin)
 
@@ -70,7 +70,7 @@ La [scheda dell'asciugatore](docs/home-assistant.it.md#scheda-dellasciugatore) i
   <img src="docs/images/ha-card-anim-dark.gif" width="380" alt="Scheda animata durante un'asciugatura: la bobina gira e il riscaldatore si illumina di arancione">
 </p>
 
-Pagine del touchscreen di R14, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
+Pagine del touchscreen di R14 e R15, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
 
 <p align="center">
   <img src="docs/images/home.png" width="300" alt="Schermata principale a riposo">
@@ -159,7 +159,7 @@ make test package
 | --- | --- |
 | `make test` | Test sul PC di ciclo, impostazioni, comandi e aggiornamento |
 | `make preview` | Fa girare il touchscreen sul PC e salva ogni pagina come immagine |
-| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R14.zip`, il pacchetto per la microSD |
+| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R15.zip`, il pacchetto per la microSD |
 | `make release` | Mette anche l'immagine di aggiornamento nel componente ESPHome |
 
 Con Unicorn 2.1.4 installato, `python3 hardware_test.py build/h1ht-beta-0.21.bin` fa girare il firmware in un GD32 emulato, e `python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin` lo comanda dalla vera configurazione ESPHome. I test software non dimostrano la sicurezza fisica.

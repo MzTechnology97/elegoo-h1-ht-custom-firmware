@@ -31,7 +31,8 @@ Status: 2026-12-18. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R13 | Smart storage by material: each material's own humidity level, time and temperature; Home Assistant select with Off, By material and fixed levels | Software tests passed; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 11 minutes, settings kept); By material turned on, no automatic run seen yet |
 | R14 | Humidity end by material: each built-in preset stops after at least 4 hours at its humidity level, otherwise after 8 hours; the level shows on the preset cards. Home Assistant: dryer card for the Home Assistant Marketplace (HACS) and connected printer package | Software tests passed; published as a GitHub release; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 8 minutes, settings kept); a cycle that stops at its humidity level not seen yet |
 | Card 1.2.1 | Home Assistant dryer card: animated vector dryer (the spool turns with rotation on, orange accents while heating), status, buttons for the current phase, program, connected printer, dryer update; installed from the Home Assistant Marketplace (HACS), with a one-click My Home Assistant button in the README and the card guide | Released as [card-1.2.1](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases/tag/card-1.2.1); installed from the Marketplace on 2026-12-18; animations seen on a real dryer during a drying cycle with continuous rotation; the button opens the card's Marketplace page on a real Home Assistant |
-| R15 | PrintBuddy integration and optional advanced workflows | Planned |
+| R15 | Fixes from the [R14 review](REVIEW-2026-12-18.it.md): a long serial line left over from an ended update can no longer overrun the message history; turning on Smart storage from Home Assistant needs Allow remote start, like a remote start (turning it off is always allowed); full check of the update file before the D1 build; stricter telemetry checks in the gateway | Software tests passed (ARM build, unit, touchscreen, emulator, gateway, ESPHome); not yet published or installed |
+| R16 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 
@@ -118,7 +119,7 @@ Behavior: [Home Assistant integration](home-assistant.md#functions).
 - [x] First trial on the appliance: microSD installation, telemetry, remote start, Wi-Fi page and the first minutes at 85 °C.
 - [ ] Supervised trials on the appliance: above 85 °C, long maintenance, storage thresholds and real humidity readings.
 
-## R15 — PrintBuddy (planned)
+## R16 — PrintBuddy (planned)
 
 - [ ] Expose stable dryer state to PrintBuddy, map materials and readiness, notifications, user-approved programs.
 - [ ] Optional local integration/API; keep GD32 safety autonomous and avoid creating a second source of truth for control.

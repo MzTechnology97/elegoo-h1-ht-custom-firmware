@@ -2,7 +2,7 @@
 
 [English](home-assistant.md) · **Italiano**
 
-Revisione R14, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
+Revisione R15, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
 
 ## Come funziona
 
@@ -117,6 +117,8 @@ Quando la stampante scelta inizia a stampare, l'asciugatore avvia il manteniment
 Copia il file in `/config/packages/`, cambia gli ID delle entità delle stampanti con i tuoi e riavvia Home Assistant. La [scheda dell'asciugatore](#scheda-dellasciugatore) mostra i due aiutanti.
 
 ### Smart storage (conservazione intelligente)
+
+Dalla R15, accendere Smart storage da Home Assistant richiede **Allow remote start** sul display, perché un'esecuzione di conservazione scalda da sola; senza, l'asciugatore rifiuta la modifica. Spegnerlo funziona sempre.
 
 **Smart storage level** è l'umidità della camera alla quale l'asciugatore parte da solo: Off, **By material** (per materiale) o un valore fisso 5–60%. Un'esecuzione parte quando il coperchio è chiuso, l'umidità resta pari o sopra il livello per 5 minuti e nessuno tocca il display da 60 secondi. Mantiene la temperatura di mantenimento per 2 ore, o per il tempo del materiale, e termina al più tardi 2 ore dopo. Il controllo successivo arriva almeno 2 ore dopo, perché l'aria calda dà letture di umidità basse. Dopo l'accensione attende 10 minuti. STOP termina l'esecuzione corrente e lascia la modalità attiva. Un errore blocca le esecuzioni successive finché non viene confermato.
 
