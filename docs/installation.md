@@ -18,7 +18,7 @@ Technical details of the update: [remote-firmware-update.md](remote-firmware-upd
 - [ ] SDHC microSD card from 4 to 32 GB, formatted FAT32. In the trial a 2 GB card was ignored and a 32 GB card worked.
 - [ ] A Wemos D1 Mini (ESP8266) already working in Home Assistant with [elegoo-h1-ht-d1-mini.yaml](../esphome/elegoo-h1-ht-d1-mini.yaml). See [ESPHome setup](../esphome/README.md).
 - [ ] Multimeter, 4 short wires with 2.54 mm female connectors, two 1 kΩ resistors, a 470 µF and a 100 nF capacitor.
-- [ ] The firmware package `ELEGOO_H1_HT_Beta_0.21_Remote-R13.zip`. Build it with `make package` (see the [README](../README.md#build-from-source)); it lands in `firmware/build/`.
+- [ ] The firmware package `ELEGOO_H1_HT_Beta_0.21_Remote-R14.zip`. Download it from the [Releases page](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases), or build it with `make package` (see the [README](../README.md#build-from-source)); it lands in `firmware/build/`.
 - [ ] The factory ELEGOO v1.2.5 package, to go back: [ELEGOO guide](https://wiki.elegoo.com/en/filament-dryer/h1-ht/firmware-update-guide).
 
 ## Step 1: first installation from microSD
@@ -29,7 +29,7 @@ Technical details of the update: [remote-firmware-update.md](remote-firmware-upd
 4. Lay the dryer on its side, remove the four screws of the bottom cover and gently lift the front of the inner tray. The slot is at the top, behind the display. Mind the cables.
 5. Insert the card with the contacts towards the display, until it clicks. Close up.
 6. Stand the dryer up and switch it on. The update starts by itself: **do not switch off or remove the card** until it restarts.
-7. **Settings > About** must show **Beta 0.21-R13**, with both authors.
+7. **Settings > About** must show **Beta 0.21-R14**, with both authors.
 
 A microSD installation may erase settings and profiles: write down the ones you need first.
 
@@ -111,7 +111,7 @@ The reading is approximate and misses the shortest dips.
 3. In Home Assistant, check:
    - [ ] **Dryer UART online** is on;
    - [ ] temperature and humidity look right;
-   - [ ] **Dryer firmware** shows **R13** installed;
+   - [ ] **Dryer firmware** shows **R14** installed;
    - [ ] **ESP invalid telemetry frames** does not keep growing;
    - [ ] on the display, the Wi-Fi icon at the bottom left is teal. Tap it to see network, IP address and signal.
 
@@ -129,7 +129,7 @@ If one of these checks fails, do not go on to step 4: see troubleshooting.
 
 ## Step 4: test the remote update
 
-If the dryer has an older version, Home Assistant offers **R13**: use the **Install** button of **Dryer firmware** instead of the one in point 2. With R13 already installed, Home Assistant offers only newer versions. To test the path without waiting for one, **Reinstall dryer firmware** sends the same version again.
+If the dryer has an older version, Home Assistant offers **R14**: use the **Install** button of **Dryer firmware** instead of the one in point 2. With R14 already installed, Home Assistant offers only newer versions. To test the path without waiting for one, **Reinstall dryer firmware** sends the same version again.
 
 Stay next to the dryer, with the plug within reach and the chamber empty.
 
@@ -142,7 +142,7 @@ Stay next to the dryer, with the plug within reach and the chamber empty.
 Check after the restart:
 
 - [ ] the screen really went dark and came back (the version is the same, so this is the proof it installed);
-- [ ] **Settings > About** shows Beta 0.21-R13;
+- [ ] **Settings > About** shows Beta 0.21-R14;
 - [ ] UART, Allow remote start and profiles are still there;
 - [ ] no cycle started and the heater is off.
 

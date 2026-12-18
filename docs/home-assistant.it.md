@@ -2,7 +2,7 @@
 
 [English](home-assistant.md) · **Italiano**
 
-Revisione R13, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
+Revisione R14, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
 
 ## Come funziona
 
@@ -70,6 +70,20 @@ Una sola chiamata `climate.set_temperature` con `hvac_mode: heat` cambia soltant
 **Prese d'aria a intervalli (R10).** Normalmente entrambe le prese d'aria restano aperte quando il riscaldatore è caldo, così l'aria calda continua a uscire. Con questo interruttore attivo si aprono per 6 minuti ogni 30 durante l'asciugatura. Nella prima prova (90 °C, ventola al 100%) la camera ha avuto una media di 68,0 °C contro 67,4 °C con le prese d'aria aperte. L'effetto sull'asciugatura non è ancora misurato: l'umidità esce solo durante le aperture, quindi confronta il peso della bobina. Funziona durante un ciclo e viene salvato. Print maintenance e smart storage lo ignorano. Lo stesso interruttore è in **Settings > Experimental** sul display; è spento per impostazione predefinita.
 
 **Cosa i comandi remoti non possono scavalcare:** coperchio aperto, sensori non validi, sovratemperatura, errori delle prese d'aria, un autotest, l'impostazione Allow remote start e un errore non confermato. Gli errori si confermano solo dal display.
+
+### Preset di asciugatura per materiale
+
+Dalla R14 ogni preset predefinito ha il suo livello di umidità. Il ciclo si ferma prima quando l'umidità della camera resta al livello o sotto, più 2%, per 4 ore. Altrimenti dura le sue 8 ore.
+
+| Materiale | Si ferma prima a |
+| --- | --- |
+| PLA, PLA-CF, PETG, PETG-CF, PCTG | 15% RH |
+| TPU, ABS, ABS-GF, ASA, ASA-CF, PET, PET-CF, PP, HIPS, PBT, PVB, PVA (45 °C) | 10% RH |
+| PC, PC-ABS, PA, PAHT-CF, PA6-CF, PA12-CF, PPA-CF, PVA (80 °C) | 5% RH |
+
+L'aria calda legge un'umidità bassa qualunque cosa contenga la bobina: sull'asciugatore reale la camera leggeva 9–12% RH dopo 10 minuti con target 85–90 °C, e 14–15% a 50 °C. Quindi 4 ore sono l'asciugatura più corta, e i materiali al 5% di solito fanno tutte le 8 ore. Sono valori di partenza scelti per questo fork, non dati dei produttori; pesa la bobina per verificarli.
+
+Humidity target e Humidity hold mostrano i valori del preset. Una nuova temperatura o durata, qui o sul display, passa a un programma Custom a tempo, come prima della R14. Un nuovo Humidity target o Humidity hold passa a Custom e tiene il resto; 0 lo rende a tempo. **Save current as preset** tiene il livello.
 
 ### Print maintenance (mantenimento stampa)
 

@@ -2,7 +2,7 @@
 
 **English** · [Italiano](README.it.md)
 
-Firmware revision R13, for the SPA001-MB V1.2 board. The dryer board (GD32) stays in charge of heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network-to-serial gateway: no cloud or MQTT is needed. This is development firmware, not a safety-certified product. Never leave an experimental heater unattended.
+Firmware revision R14, for the SPA001-MB V1.2 board. The dryer board (GD32) stays in charge of heating, sensors, fans, vents, motor, watchdog and safety. ESPHome is only a network-to-serial gateway: no cloud or MQTT is needed. This is development firmware, not a safety-certified product. Never leave an experimental heater unattended.
 
 Step-by-step installation with photos: [installation.md](../docs/installation.md). What Home Assistant shows and does: [home-assistant.md](../docs/home-assistant.md).
 
@@ -104,7 +104,7 @@ About once a second the dryer sends comma-separated `key:value` pairs with a `*X
 | `proto`, `armed`, `fan_set`, `rot_speed`, `rot_runs` | protocol version (3) and settings |
 | `rx_bad`, `rx_drop`, `rx_over`, `tx_abort` | UART counters since the dryer started |
 | `disp_econ`, `backlight` | display economy and real backlight state |
-| `fw_build` | installed build, 13 for R13 |
+| `fw_build` | installed build, 14 for R14 |
 | `mode` | 0 timed, 1 non-stop, 2 print maintenance, 3 smart storage run |
 | `precise`, `storage`, `vents` | precision thermostat, smart storage level, vents at intervals |
 
@@ -130,4 +130,4 @@ python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin
 
 `hardware_test.py` needs Unicorn 2.1.4 and the matching ARM `nm`. `gateway_test.py` runs on Linux and drives the dryer firmware in Unicorn from the real gateway configuration, over a half-duplex link like the D1 Mini's. Validate both board files with `esphome config` and test secrets. The owner compiles and installs the ESPHome build from Home Assistant Device Builder.
 
-R13 passed the clean ARM build, unit, touchscreen and emulator tests, the gateway test and ESPHome validation of both board files. Physical tests on the real dryer are listed in the [installation guide](../docs/installation.md#first-trial-on-a-real-dryer).
+R14 passed the clean ARM build, unit, touchscreen and emulator tests, the gateway test and ESPHome validation of both board files. Physical tests on the real dryer are listed in the [installation guide](../docs/installation.md#first-trial-on-a-real-dryer).

@@ -555,13 +555,13 @@ struct ScreenBuilder {
         };
         if (context.extraProfiles) {
             for (unsigned i = 0; i < extraPresetCount; ++i) {
-                entry(extraPresets[i].name, static_cast<unsigned>(extraPresets[i].celsius), 0, firstExtraProfile + i);
+                entry(extraPresets[i].name, static_cast<unsigned>(extraPresets[i].celsius), extraPresets[i].humidity, firstExtraProfile + i);
             }
             return;
         }
         if (!context.namedProfiles) {
             for (unsigned i = 0; i < presetCount; ++i) {
-                entry(profileName(i, cycle.settings), static_cast<unsigned>(presets[i].celsius), 0, i);
+                entry(profileName(i, cycle.settings), static_cast<unsigned>(presets[i].celsius), presets[i].humidity, i);
             }
             return;
         }

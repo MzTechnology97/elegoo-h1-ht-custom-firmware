@@ -626,6 +626,10 @@ private:
         const bool live = command.verb == Verb::temperature || command.verb == Verb::duration;
         if (!(live ? cycle_.programEditable() : cycle_.optionsEditable())) return Result::busy;
         auto program = cycle_.settings.program();
+        // A new temperature or time leaves a preset for a timed Custom program, as before R14.
+        if (builtInPreset(cycle_.settings.profile) && command.verb != Verb::humidity && command.verb != Verb::hold) {
+            program.humidity = program.humidityHoldMinutes = 0;
+        }
         const auto arg = command.arg;
         switch (command.verb) {
         case Verb::fan:
@@ -879,6 +883,8 @@ private:
 
     Filament selectedProgram() const {
         const auto program = cycle_.settings.program();
+        // Editing starts from a timed program: a preset's humidity level belongs to the preset.
+        if (builtInPreset(cycle_.settings.profile)) return {{}, program.temperature, program.minutes, 0, 0};
         return {{}, program.temperature, program.minutes, program.humidity, program.humidityHoldMinutes};
     }
 
@@ -922,7 +928,8 @@ private:
             if (cycle_.settings.filaments[i].exists()) continue;
             editProfile_ = i;
             profileNameReturn_ = Page::presets;
-            draft_ = selectedProgram();
+            const auto program = cycle_.settings.program(); // With a preset's humidity level.
+            draft_ = {{}, program.temperature, program.minutes, program.humidity, program.humidityHoldMinutes};
             go(Page::profileName);
             return;
         }

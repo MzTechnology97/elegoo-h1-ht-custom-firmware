@@ -57,6 +57,43 @@ void testExtraPresets() {
     assert(restored.powerOnProgramProfile() == firstExtraProfile + 5);
 }
 
+// R14: a preset ends early once the chamber stays at its level for half its time; otherwise it runs its eight hours.
+void testPresetHumidity() {
+    for (unsigned profile = 0; profile < profileCount; ++profile) {
+        if (const auto* preset = builtInPreset(profile)) {
+            assert(preset->humidity >= 5 && preset->humidity <= 15 && preset->humidity % 5 == 0);
+        }
+    }
+    static_assert(presetHumidityHoldMinutes == 240);
+    Cycle cycle;
+    assert(cycle.settings.humidityTarget() == 15 && cycle.settings.humidityHoldMinutes() == 240); // PLA
+    assert(cycle.settings.program().humidity == 15 && cycle.settings.valid());
+    auto in = ready;
+    in.openAirPath = true;
+    std::uint32_t now = 0;
+    auto run = [&](int humidityTenths) {
+        in.humidityTenths = humidityTenths;
+        in.thermistorTenths = in.filteredChamberTenths = in.chamberTenths = static_cast<int>(cycle.settings.targetCelsius()) * 10 - 10;
+        assert(cycle.start(now, in) == StartResult::started);
+        const auto started = now;
+        while (cycle.running()) {
+            now += 250;
+            cycle.update(now, in);
+        }
+        return (now - started) / 60000;
+    };
+    assert(run(170) == 240 && cycle.completion() == Completion::humidity); // Level plus the 2 %RH tolerance.
+    cycle.stop();
+    assert(run(171) == 480 && cycle.completion() == Completion::humidityTimeLimit);
+    cycle.stop();
+    cycle.selectProfile(8); // PA: 5 %RH, so the 9 %RH seen at 80 °C keeps the full time.
+    assert(cycle.settings.humidityTarget() == 5);
+    assert(run(90) == 480 && cycle.completion() == Completion::humidityTimeLimit);
+    cycle.stop();
+    cycle.selectCustom(55, 480, 0, 0); // Custom with no level stays timed.
+    assert(cycle.settings.humidityTarget() == 0 && run(90) == 480 && cycle.completion() == Completion::time);
+}
+
 void testVentContactDuringDrying() {
     VentDrive vent;
     for (unsigned ms = 0; ms <= 1200; ++ms) vent.update(VentTarget::open, false, ms);
@@ -1641,6 +1678,7 @@ bool erase(unsigned page) {
 int main() {
     testPresets();
     testExtraPresets();
+    testPresetHumidity();
     testManualFan();
     testVentContactDuringDrying();
     testContinuousRotation();

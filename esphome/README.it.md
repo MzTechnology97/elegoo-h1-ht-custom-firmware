@@ -2,7 +2,7 @@
 
 [English](README.md) · **Italiano**
 
-Revisione firmware R13, per la scheda SPA001-MB V1.2. La scheda dell'asciugatore (GD32) continua a gestire riscaldamento, sensori, ventole, prese d'aria, motore, watchdog e sicurezza. ESPHome è solo un gateway tra rete e seriale: non servono cloud né MQTT. Questo è un firmware di sviluppo, non un prodotto certificato per la sicurezza. Non lasciare mai incustodito un riscaldatore sperimentale.
+Revisione firmware R14, per la scheda SPA001-MB V1.2. La scheda dell'asciugatore (GD32) continua a gestire riscaldamento, sensori, ventole, prese d'aria, motore, watchdog e sicurezza. ESPHome è solo un gateway tra rete e seriale: non servono cloud né MQTT. Questo è un firmware di sviluppo, non un prodotto certificato per la sicurezza. Non lasciare mai incustodito un riscaldatore sperimentale.
 
 Installazione passo passo con foto: [installation.it.md](../docs/installation.it.md). Cosa mostra e cosa fa Home Assistant: [home-assistant.it.md](../docs/home-assistant.it.md).
 
@@ -104,7 +104,7 @@ Circa una volta al secondo l'asciugatore invia coppie `chiave:valore` separate d
 | `proto`, `armed`, `fan_set`, `rot_speed`, `rot_runs` | versione del protocollo (3) e impostazioni |
 | `rx_bad`, `rx_drop`, `rx_over`, `tx_abort` | contatori UART dall'avvio dell'asciugatore |
 | `disp_econ`, `backlight` | display economy e stato reale della retroilluminazione |
-| `fw_build` | build installata, 13 per la R13 |
+| `fw_build` | build installata, 14 per la R14 |
 | `mode` | 0 a tempo, 1 non-stop, 2 mantenimento in stampa, 3 ciclo di conservazione intelligente |
 | `precise`, `storage`, `vents` | termostato di precisione, livello di conservazione intelligente, prese d'aria a intervalli |
 
@@ -130,4 +130,4 @@ python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin
 
 `hardware_test.py` richiede Unicorn 2.1.4 e il relativo `nm` ARM. `gateway_test.py` gira su Linux e pilota il firmware dell'asciugatore in Unicorn a partire dalla configurazione reale del gateway, su un collegamento half duplex come quello del D1 Mini. Valida entrambi i file delle schede con `esphome config` e segreti di prova. Il proprietario compila e installa la build ESPHome da Home Assistant Device Builder.
 
-La R13 ha superato la build ARM pulita, i test unitari, del touchscreen e dell'emulatore, il test del gateway e la validazione ESPHome di entrambi i file delle schede. I test fisici sull'asciugatore reale sono elencati nella [guida all'installazione](../docs/installation.it.md#prima-prova-reale).
+La R14 ha superato la build ARM pulita, i test unitari, del touchscreen e dell'emulatore, il test del gateway e la validazione ESPHome di entrambi i file delle schede. I test fisici sull'asciugatore reale sono elencati nella [guida all'installazione](../docs/installation.it.md#prima-prova-reale).

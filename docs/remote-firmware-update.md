@@ -16,6 +16,8 @@ Step-by-step guide with photos: [installation.md](installation.md).
 
 The dryer image is part of the ESPHome firmware. For a later dryer release, press Update in ESPHome Device Builder first; then the Update entity offers the new dryer build. Nothing is installed automatically and no drying cycle starts after an update.
 
+**Where updates come from.** Home Assistant takes the dryer firmware from this repository, [MzTechnology97/elegoo-h1-ht-custom-firmware](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware): the board files load `h1ht_updater`, with `firmware.ota` inside, from the `feature/esphome-remote` branch. Each release replaces that file, so the next Install in Device Builder brings the new dryer build. The same build is also on the [Releases page](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases): the microSD package, the `.ota` image and the `.bin`, with their SHA-256.
+
 The dryer accepts an update only while idle, with remote start allowed, a valid heater sensor and a heater at 50 °C or less, because the fan stops during installation.
 
 ## How it works
@@ -37,7 +39,7 @@ The raw application does not fit twice in flash, so there is no automatic return
 
 ### Image
 
-`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R13 = 13. Raise it in `firmware/version.hpp` for every release.
+`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R14 = 14. Raise it in `firmware/version.hpp` for every release.
 
 ### Protocol
 

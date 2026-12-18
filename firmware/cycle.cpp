@@ -70,12 +70,14 @@ unsigned Settings::storageMinutes() const {
 
 unsigned Settings::humidityTarget() const {
     if (named()) return filament().humidity;
-    return custom() ? customHumidity : 0;
+    if (const auto* preset = builtInPreset(profile)) return preset->humidity;
+    return customHumidity;
 }
 
 unsigned Settings::humidityHoldMinutes() const {
     if (named()) return filament().humidityHoldMinutes;
-    return custom() ? customHumidityHoldMinutes : 0;
+    if (builtInPreset(profile)) return presetHumidityHoldMinutes;
+    return customHumidityHoldMinutes;
 }
 
 DryingProgram Settings::program() const {

@@ -4,7 +4,7 @@
 
 Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware) per l'**asciugatore di filamento ELEGOO H1 HT** aggiunge il controllo via Wi-Fi. Un Wemos D1 Mini montato dentro l'asciugatore fa girare ESPHome. Così Home Assistant può fare tutto quello che fa il touchscreen, e il firmware dell'asciugatore si aggiorna senza riaprirlo.
 
-**Versione attuale: Beta 0.21-R13** · sperimentale · [Licenza MIT](LICENSE)
+**Versione attuale: Beta 0.21-R14** · sperimentale · [Licenza MIT](LICENSE)
 
 <p align="center">
   <img src="docs/images/home-drying.png" width="400" alt="Schermata principale durante un ciclo a umidità">
@@ -27,6 +27,7 @@ Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/l
 | Prese d'aria a intervalli | Prese chiuse, aperte 6 minuti ogni 30, per tenere dentro più calore |
 | Mantenimento stampa | Tiene caldo il filamento mentre alimenta la stampante, finché non lo fermi |
 | Conservazione intelligente | Fa partire da sola un breve riscaldamento quando l'umidità della camera sale; By material (R13) usa livello, tempo e temperatura di ogni materiale |
+| Fine a umidità per materiale | Ogni preset predefinito si ferma dopo almeno 4 ore se la camera resta al suo livello di umidità, altrimenti dopo 8 ore (R14) |
 | Stato del Wi-Fi | Un'icona e una pagina sul display mostrano rete, indirizzo, segnale e collegamento a Home Assistant |
 | Temperature fino a 100 °C | Limite più alto, con avviso. Resta a 90 °C o meno: vedi [Temperatura](#temperatura) |
 
@@ -52,7 +53,7 @@ Il D1 Mini prende alimentazione e dati dal connettore di debug a 6 pin dell'asci
 
 ## Schermate
 
-Pagine del touchscreen di R13, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
+Pagine del touchscreen di R14, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
 
 <p align="center">
   <img src="docs/images/home.png" width="300" alt="Schermata principale a riposo">
@@ -106,7 +107,7 @@ A circa 95 °C il termostato del riscaldatore si apre e il calore si ferma, quin
 
 La guida completa, passo per passo con foto e controlli, è in **[docs/installation.it.md](docs/installation.it.md)**. In breve:
 
-1. Porta l'asciugatore al firmware originale v1.2.5, poi installa questo firmware **una volta da microSD**. Il firmware originale non sa ricevere aggiornamenti via Wi-Fi.
+1. Porta l'asciugatore al firmware originale v1.2.5, poi installa questo firmware **una volta da microSD**. Il pacchetto è nella [pagina Releases](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases). Il firmware originale non sa ricevere aggiornamenti via Wi-Fi.
 2. Installa ESPHome su un D1 Mini con [esphome/elegoo-h1-ht-d1-mini.yaml](esphome/elegoo-h1-ht-d1-mini.yaml). Il resto lo scarica da questo repository.
 3. A spina staccata, collega il D1 Mini al connettore a 6 pin e fissalo dentro.
 4. Sul display attiva **Settings > Experimental > UART** e controlla **Allow remote start**.
@@ -138,7 +139,7 @@ make test package
 | --- | --- |
 | `make test` | Test sul PC di ciclo, impostazioni, comandi e aggiornamento |
 | `make preview` | Fa girare il touchscreen sul PC e salva ogni pagina come immagine |
-| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R13.zip`, il pacchetto per la microSD |
+| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R14.zip`, il pacchetto per la microSD |
 | `make release` | Mette anche l'immagine di aggiornamento nel componente ESPHome |
 
 Con Unicorn 2.1.4 installato, `python3 hardware_test.py build/h1ht-beta-0.21.bin` fa girare il firmware in un GD32 emulato, e `python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin` lo comanda dalla vera configurazione ESPHome. I test software non dimostrano la sicurezza fisica.

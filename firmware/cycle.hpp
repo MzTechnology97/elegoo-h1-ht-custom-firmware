@@ -10,18 +10,21 @@ namespace h1::cold {
 struct Preset {
     const char* name;
     int celsius;
+    unsigned humidity; // Since R14: drying may end early at this %RH, see presetHumidityHoldMinutes.
     unsigned maintenance; // Keeps dry filament dry while it prints.
     unsigned storage; // Smart storage by material: %RH that starts a run.
     unsigned storageMinutes; // Smart storage by material: time at the maintenance temperature.
 };
 
 inline constexpr Preset presets[]{
-    {"PLA", 55, 45, 40, 120}, {"PETG", 65, 50, 35, 120}, {"TPU", 70, 50, 30, 180}, {"ABS", 70, 60, 40, 120},
-    {"ASA", 80, 60, 40, 120}, {"PET", 80, 60, 35, 120}, {"PP", 80, 55, 45, 120}, {"PC", 80, 65, 25, 180},
-    {"PA", 80, 65, 20, 240}, {"PAHT-CF", 80, 65, 20, 240}, {"PVA (80°C)", 80, 45, 15, 240}, {"PVA (45°C)", 45, 45, 15, 240},
+    {"PLA", 55, 15, 45, 40, 120}, {"PETG", 65, 15, 50, 35, 120}, {"TPU", 70, 10, 50, 30, 180}, {"ABS", 70, 10, 60, 40, 120},
+    {"ASA", 80, 10, 60, 40, 120}, {"PET", 80, 10, 60, 35, 120}, {"PP", 80, 10, 55, 45, 120}, {"PC", 80, 5, 65, 25, 180},
+    {"PA", 80, 5, 65, 20, 240}, {"PAHT-CF", 80, 5, 65, 20, 240}, {"PVA (80°C)", 80, 5, 45, 15, 240}, {"PVA (45°C)", 45, 10, 45, 15, 240},
 };
 inline constexpr unsigned presetCount = sizeof presets / sizeof presets[0];
 inline constexpr unsigned presetSeconds = 8 * 60 * 60;
+// Warm air reads low humidity whatever the spool holds, so a preset dries at least this long below its level.
+inline constexpr unsigned presetHumidityHoldMinutes = presetSeconds / 60 / 2;
 inline constexpr unsigned customProfile = presetCount;
 inline constexpr unsigned customTemperatureMin = 45;
 inline constexpr unsigned customTemperatureStep = 5;
@@ -42,10 +45,10 @@ inline constexpr unsigned profileNameLength = 16;
 inline constexpr unsigned firstSavedProfile = customProfile + 1;
 // Added in R12. Their indices follow the saved profiles, so the older indices keep their meaning in flash and over UART.
 inline constexpr Preset extraPresets[]{
-    {"PLA-CF", 55, 45, 35, 120}, {"PETG-CF", 65, 50, 30, 120}, {"PCTG", 65, 50, 35, 120}, {"PVB", 50, 45, 30, 180},
-    {"HIPS", 70, 55, 40, 120}, {"PBT", 80, 60, 30, 120}, {"ABS-GF", 80, 60, 35, 120}, {"ASA-CF", 80, 60, 35, 120},
-    {"PC-ABS", 80, 60, 30, 180}, {"PET-CF", 80, 60, 30, 120}, {"PA6-CF", 80, 65, 20, 240}, {"PA12-CF", 80, 65, 25, 180},
-    {"PPA-CF", 80, 65, 15, 240},
+    {"PLA-CF", 55, 15, 45, 35, 120}, {"PETG-CF", 65, 15, 50, 30, 120}, {"PCTG", 65, 15, 50, 35, 120}, {"PVB", 50, 10, 45, 30, 180},
+    {"HIPS", 70, 10, 55, 40, 120}, {"PBT", 80, 10, 60, 30, 120}, {"ABS-GF", 80, 10, 60, 35, 120}, {"ASA-CF", 80, 10, 60, 35, 120},
+    {"PC-ABS", 80, 5, 60, 30, 180}, {"PET-CF", 80, 10, 60, 30, 120}, {"PA6-CF", 80, 5, 65, 20, 240}, {"PA12-CF", 80, 5, 65, 25, 180},
+    {"PPA-CF", 80, 5, 65, 15, 240},
 };
 inline constexpr unsigned extraPresetCount = sizeof extraPresets / sizeof extraPresets[0];
 inline constexpr unsigned firstExtraProfile = firstSavedProfile + savedProfileCount;

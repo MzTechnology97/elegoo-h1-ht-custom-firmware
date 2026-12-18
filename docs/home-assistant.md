@@ -2,7 +2,7 @@
 
 **English** · [Italiano](home-assistant.it.md)
 
-Revision R13, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
+Revision R14, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
 
 ## How it fits together
 
@@ -70,6 +70,20 @@ A single `climate.set_temperature` call with `hvac_mode: heat` only changes the 
 **Vents at intervals (R10).** Normally both vents stay open once the heater is warm, so warm air keeps leaving. With this switch on they open 6 minutes every 30 while drying. In the first trial (90 °C, fan 100%) the chamber averaged 68.0 °C against 67.4 °C with the vents open. The effect on drying is not measured yet: moisture leaves only during the openings, so compare the spool's weight. It works during a cycle and is saved. Print maintenance and smart storage ignore it. The same switch is under **Settings > Experimental** on the display; it is off by default.
 
 **What remote commands cannot override:** open lid, invalid sensors, over-temperature, vent faults, a self-test, the Allow remote start setting and an unacknowledged fault. Faults are acknowledged only on the display.
+
+### Drying presets by material
+
+Since R14 each built-in preset has its own humidity level. The cycle stops early when chamber humidity stays at or below that level, plus 2%, for 4 hours. Otherwise it runs its 8 hours.
+
+| Material | Stops early at |
+| --- | --- |
+| PLA, PLA-CF, PETG, PETG-CF, PCTG | 15% RH |
+| TPU, ABS, ABS-GF, ASA, ASA-CF, PET, PET-CF, PP, HIPS, PBT, PVB, PVA (45 °C) | 10% RH |
+| PC, PC-ABS, PA, PAHT-CF, PA6-CF, PA12-CF, PPA-CF, PVA (80 °C) | 5% RH |
+
+Warm air reads low humidity whatever the spool holds: on the real dryer the chamber read 9–12% RH after 10 minutes with an 85–90 °C target, and 14–15% at 50 °C. So the 4 hours are the shortest drying, and materials at 5% normally keep the full 8 hours. These are starting values chosen for this fork, not manufacturer data; weigh the spool to check them.
+
+Humidity target and Humidity hold show the preset's values. A new temperature or time, here or on the display, switches to a timed Custom program, as before R14. A new Humidity target or Humidity hold switches to Custom and keeps the rest; 0 makes it timed. **Save current as preset** keeps the level.
 
 ### Print maintenance
 

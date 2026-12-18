@@ -16,6 +16,8 @@ Guida passo passo con foto: [installation.it.md](installation.it.md).
 
 L'immagine dell'asciugatore fa parte del firmware ESPHome. Per una release successiva dell'asciugatore, premi prima Update in ESPHome Device Builder; poi l'entità Update propone la nuova build dell'asciugatore. Non si installa nulla in automatico e dopo un aggiornamento non parte nessun ciclo di asciugatura.
 
+**Da dove arrivano gli aggiornamenti.** Home Assistant prende il firmware dell'asciugatore da questo repository, [MzTechnology97/elegoo-h1-ht-custom-firmware](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware): i file delle schede caricano `h1ht_updater`, con dentro `firmware.ota`, dal branch `feature/esphome-remote`. Ogni release sostituisce quel file, quindi la prossima Install in Device Builder porta la nuova build dell'asciugatore. La stessa build è anche nella [pagina Releases](https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware/releases): il pacchetto per la microSD, l'immagine `.ota` e il `.bin`, con i loro SHA-256.
+
 L'asciugatore accetta un aggiornamento solo a riposo, con l'avvio da remoto consentito, un sensore del riscaldatore valido e un riscaldatore a 50 °C o meno, perché durante l'installazione la ventola si ferma.
 
 ## Come funziona
@@ -37,7 +39,7 @@ L'applicazione non compressa non entra due volte nella flash, quindi non c'è un
 
 ### Immagine
 
-`make release` scrive `esphome/components/h1ht_updater/firmware.ota`: dieci parole a 32 bit little-endian (magic con scheda e formato, byte compressi, CRC dei dati compressi, byte dell'immagine, CRC dell'immagine, build, CRC dell'intestazione, conferma, avvio, completamento), poi un blocco LZ4. Le ultime tre parole nel file valgono `0xFFFFFFFF`; le programma l'asciugatore. Il numero di build è il numero della release, R13 = 13. Aumentalo in `firmware/version.hpp` a ogni release.
+`make release` scrive `esphome/components/h1ht_updater/firmware.ota`: dieci parole a 32 bit little-endian (magic con scheda e formato, byte compressi, CRC dei dati compressi, byte dell'immagine, CRC dell'immagine, build, CRC dell'intestazione, conferma, avvio, completamento), poi un blocco LZ4. Le ultime tre parole nel file valgono `0xFFFFFFFF`; le programma l'asciugatore. Il numero di build è il numero della release, R14 = 14. Aumentalo in `firmware/version.hpp` a ogni release.
 
 ### Protocollo
 

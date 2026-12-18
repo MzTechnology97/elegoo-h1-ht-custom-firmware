@@ -29,7 +29,8 @@ Status: 2026-12-18. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R11 | About page credits the original author and this fork; documentation in English and Italian | Software tests passed; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 8 minutes, settings kept) |
 | R12 | 13 more built-in materials: PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF; dryer modes as presets of the Dryer card; duplicate entities removed | Software tests passed; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 8 minutes, settings kept) |
 | R13 | Smart storage by material: each material's own humidity level, time and temperature; Home Assistant select with Off, By material and fixed levels | Software tests passed; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 11 minutes, settings kept); By material turned on, no automatic run seen yet |
-| R14 | PrintBuddy integration and optional advanced workflows | Planned |
+| R14 | Humidity end by material: each built-in preset stops after at least 4 hours at its humidity level, otherwise after 8 hours; the level shows on the preset cards | Software tests passed; published as a GitHub release; not yet installed on the dryer |
+| R15 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 
@@ -116,7 +117,7 @@ Behavior: [Home Assistant integration](home-assistant.md#functions).
 - [x] First trial on the appliance: microSD installation, telemetry, remote start, Wi-Fi page and the first minutes at 85 °C.
 - [ ] Supervised trials on the appliance: above 85 °C, long maintenance, storage thresholds and real humidity readings.
 
-## R12 — PrintBuddy (planned)
+## R15 — PrintBuddy (planned)
 
 - [ ] Expose stable dryer state to PrintBuddy, map materials and readiness, notifications, user-approved programs.
 - [ ] Optional local integration/API; keep GD32 safety autonomous and avoid creating a second source of truth for control.
