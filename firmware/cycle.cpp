@@ -19,8 +19,7 @@ constexpr int humidityToleranceTenths = 20;
 constexpr unsigned storageDebounceMs = 5 * 60 * 1000;
 // Warm air reads low humidity, so the chamber must cool before the next decision.
 constexpr unsigned storageRestMs = 2 * 60 * 60 * 1000;
-constexpr unsigned storageRunMs = 2 * 60 * 60 * 1000; // At temperature.
-constexpr unsigned storageCapMs = 4 * 60 * 60 * 1000;
+constexpr unsigned storageCapExtraMs = 2 * 60 * 60 * 1000; // A run that cannot reach temperature still ends.
 
 bool validProgram(unsigned temperature, unsigned minutes, unsigned humidity, unsigned humidityHoldMinutes) {
     return temperature >= customTemperatureMin && temperature <= maxDryingTemperature &&
@@ -52,6 +51,21 @@ unsigned Settings::maintenanceCelsius() const {
 unsigned Settings::durationSeconds() const {
     if (named()) return filament().minutes * 60;
     return custom() ? customMinutes * 60 : presetSeconds;
+}
+
+unsigned Settings::storageTrigger() const {
+    if (storageHumidity != storageByMaterial) return storageHumidity;
+    if (const auto* preset = builtInPreset(profile)) return preset->storage;
+    // Custom and saved profiles: 10 %RH above their drying target, else 30 %RH.
+    const auto target = humidityTarget();
+    if (!target) return 30;
+    const auto level = (target + 10 + storageHumidityStep - 1) / storageHumidityStep * storageHumidityStep;
+    return level < 15 ? 15 : level > storageHumidityMax ? storageHumidityMax : level;
+}
+
+unsigned Settings::storageMinutes() const {
+    const auto* preset = builtInPreset(profile);
+    return storageHumidity == storageByMaterial && preset ? preset->storageMinutes : storageRunMinutes;
 }
 
 unsigned Settings::humidityTarget() const {
@@ -91,7 +105,9 @@ bool Settings::valid() const {
     if (rotationSpeed < minRotationSpeed || rotationSpeed > rotationLimit() ||
         (rotationSpeed - minRotationSpeed) % rotationSpeedStep ||
         !rotationRuns || rotationRuns > maxRotationRuns) return false;
-    if (storageHumidity > storageHumidityMax || storageHumidity % storageHumidityStep) return false;
+    if (storageHumidity != storageByMaterial && (storageHumidity > storageHumidityMax || storageHumidity % storageHumidityStep)) {
+        return false;
+    }
     if (dryingFan > 100 || (dryingFan && dryingFan < minDryingFan)) return false;
     if (powerOnProfile != powerOnOff && powerOnProfile != powerOnLast &&
         (powerOnProfile == customProfile || !hasProfile(powerOnProfile))) return false;
@@ -321,9 +337,10 @@ bool Cycle::storageDue(std::uint32_t now, const Inputs& inputs) {
         restAt_ = now;
         restMs_ = storageRestMs;
     }
-    if (cycleExists() || !settings.storageHumidity || settings.storageBlocked || manualFan_ || inputs.lidOpen ||
+    const auto trigger = settings.storageTrigger();
+    if (cycleExists() || !trigger || settings.storageBlocked || manualFan_ || inputs.lidOpen ||
         !inputs.chamberValid || !inputs.thermistorValid || inputs.overTemperature || inputs.ventFaults ||
-        inputs.humidityTenths < static_cast<int>(settings.storageHumidity) * 10) {
+        inputs.humidityTenths < static_cast<int>(trigger) * 10) {
         humidAt_ = now;
         return false;
     }
@@ -430,7 +447,8 @@ void Cycle::update(std::uint32_t now, const Inputs& inputs) {
     const auto rotationElapsed = now - rotationAt_;
     if (rotationElapsed >= rotationWindowMs) rotationAt_ = now - rotationElapsed % rotationWindowMs;
     trackExposure(elapsed, inputs, target);
-    if (automatic_ && (effectiveMs_ >= storageRunMs || elapsedMs_ >= storageCapMs)) {
+    const auto storageRunMs = settings.storageMinutes() * 60000;
+    if (automatic_ && (effectiveMs_ >= storageRunMs || elapsedMs_ >= storageRunMs + storageCapExtraMs)) {
         stop();
         return;
     }

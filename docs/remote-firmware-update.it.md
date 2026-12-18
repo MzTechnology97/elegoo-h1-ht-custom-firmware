@@ -37,7 +37,7 @@ L'applicazione non compressa non entra due volte nella flash, quindi non c'è un
 
 ### Immagine
 
-`make release` scrive `esphome/components/h1ht_updater/firmware.ota`: dieci parole a 32 bit little-endian (magic con scheda e formato, byte compressi, CRC dei dati compressi, byte dell'immagine, CRC dell'immagine, build, CRC dell'intestazione, conferma, avvio, completamento), poi un blocco LZ4. Le ultime tre parole nel file valgono `0xFFFFFFFF`; le programma l'asciugatore. Il numero di build è il numero della release, R12 = 12. Aumentalo in `firmware/version.hpp` a ogni release.
+`make release` scrive `esphome/components/h1ht_updater/firmware.ota`: dieci parole a 32 bit little-endian (magic con scheda e formato, byte compressi, CRC dei dati compressi, byte dell'immagine, CRC dell'immagine, build, CRC dell'intestazione, conferma, avvio, completamento), poi un blocco LZ4. Le ultime tre parole nel file valgono `0xFFFFFFFF`; le programma l'asciugatore. Il numero di build è il numero della release, R13 = 13. Aumentalo in `firmware/version.hpp` a ogni release.
 
 ### Protocollo
 

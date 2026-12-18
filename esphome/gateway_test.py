@@ -59,7 +59,7 @@ interval:
             case 5: heat(climate::CLIMATE_MODE_HEAT); break;
             case 6: preset("Print maintenance"); break;
             case 7: temperature(60); break;
-            case 8: { auto call = id(storage_humidity).make_call(); call.set_value(35); call.perform(); } break;
+            case 8: { auto call = id(storage_humidity).make_call(); call.set_option("35%"); call.perform(); } break;
             case 9: heat(climate::CLIMATE_MODE_OFF); break;
             case 10: id(vent_interval).turn_on(); break;
             case 11: preset("Timed"); break;  // Turns smart storage off, then non-stop.

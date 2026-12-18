@@ -1327,6 +1327,66 @@ void testSmartStorage() {
     assert(due(reboot, 3 * hour, 4 * hour, humid));
     reboot.settings.storageHumidity = storageHumidityMax + storageHumidityStep;
     assert(!reboot.settings.valid());
+    reboot.settings.storageHumidity = storageByMaterial + 1;
+    assert(!reboot.settings.valid());
+}
+
+void testStorageByMaterial() {
+    constexpr unsigned minute = 60000, hour = 60 * minute;
+    Cycle cycle;
+    cycle.settings.storageHumidity = 25;
+    cycle.selectProfile(8); // PA: a fixed level keeps two hours.
+    assert(cycle.settings.storageTrigger() == 25 && cycle.settings.storageMinutes() == 120);
+    cycle.settings.storageHumidity = storageByMaterial;
+    assert(cycle.settings.valid() && cycle.settings.storageTrigger() == 20 && cycle.settings.storageMinutes() == 240);
+    for (unsigned profile = 0; profile < profileCount; ++profile) {
+        if (const auto* preset = builtInPreset(profile)) {
+            assert(preset->storage >= 15 && preset->storage <= storageHumidityMax && preset->storage % storageHumidityStep == 0);
+            assert(preset->storageMinutes >= 120 && preset->storageMinutes <= 240 && preset->storageMinutes % 60 == 0);
+        }
+    }
+    cycle.selectProfile(0);
+    assert(cycle.settings.storageTrigger() == 40 && cycle.settings.storageMinutes() == 120);
+    cycle.selectProfile(firstExtraProfile + 12); // PPA-CF.
+    assert(cycle.settings.storageTrigger() == 15 && cycle.settings.storageMinutes() == 240);
+
+    // Custom and saved profiles: 10 %RH above their drying target, 15-60 %RH, else 30 %RH; two hours.
+    cycle.selectCustom(65, 360, 9, 0);
+    assert(cycle.settings.storageTrigger() == 20 && cycle.settings.storageMinutes() == 120);
+    cycle.selectCustom(65, 360, 0, 0);
+    assert(cycle.settings.storageTrigger() == 30);
+    cycle.selectCustom(65, 360, 1, 0);
+    assert(cycle.settings.storageTrigger() == 15);
+    assert(cycle.saveProfile(0, {"Wet", 65, 360, 55}));
+    cycle.selectProfile(firstSavedProfile);
+    assert(cycle.settings.storageTrigger() == storageHumidityMax);
+
+    // A PA run starts at 20 %RH and lasts four hours at temperature.
+    cycle.selectProfile(8);
+    auto humid = ready;
+    humid.humidityTenths = 200;
+    bool due = false;
+    for (std::uint32_t now = 0; now < hour && !due; now += 1000) due = cycle.storageDue(now, humid);
+    assert(due);
+    cycle.beginHold(0, true);
+    assert(cycle.settings.targetCelsius() == 65 && cycle.start(0, humid, StartTrigger::storage) == StartResult::started);
+    auto warm = humid;
+    warm.thermistorTenths = warm.chamberTenths = warm.filteredChamberTenths = 640;
+    warm.openAirPath = warm.fanPulse = true;
+    std::uint32_t now = 0;
+    while (cycle.running()) {
+        now += 250;
+        cycle.update(now, warm);
+        assert(now < 7 * hour);
+    }
+    assert(now >= 4 * hour && now < 4 * hour + 10 * minute);
+
+    // By material survives a restart.
+    flash.fill(erased);
+    Journal journal;
+    assert(journal.save(cycle.snapshot()));
+    Cycle reboot(journal.load());
+    assert(reboot.settings.storageHumidity == storageByMaterial && reboot.settings.storageTrigger() == 20);
 }
 
 void testSaveCurrentProfile() {
@@ -1588,6 +1648,7 @@ int main() {
     testNonStop();
     testPrintMaintenance();
     testSmartStorage();
+    testStorageByMaterial();
     testTiming();
     testDryingAt85();
     testWarmAndWrap();

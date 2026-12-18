@@ -599,8 +599,18 @@ int main(int argc, char* argv[]) {
     assert(hasLabel(lv_scr_act(), "30% RH"));
     tick();
     tap(ui, 64, 116, Action::storageLess);
-    tap(ui, 416, 116, Action::storageMore);
+    tap(ui, 290, 116, Action::storageMore);
+    tap(ui, 403, 116, Action::storageByMaterial);
     saveFrame(output, "smart-storage");
+    keeper.settings.storageHumidity = storageByMaterial;
+    ui.show(Page::storage, keeper);
+    assert(hasLabel(lv_scr_act(), "20% RH")); // PA's own level.
+    tick();
+    saveFrame(output, "smart-storage-material");
+    ui.show(Page::options, keeper);
+    lv_obj_scroll_to_y(lv_obj_get_child(lv_obj_get_child(lv_scr_act(), -1), -1), LV_COORD_MAX, LV_ANIM_OFF);
+    assert(hasLabel(lv_scr_act(), "Auto 20% RH"));
+    keeper.settings.storageHumidity = 30;
     keeper.beginHold(0, false);
     assert(keeper.start(0, ready) == StartResult::started);
     ui.show(Page::home, keeper);

@@ -2,7 +2,7 @@
 
 [English](README.md) · **Italiano**
 
-Revisione firmware R12, per la scheda SPA001-MB V1.2. La scheda dell'asciugatore (GD32) continua a gestire riscaldamento, sensori, ventole, prese d'aria, motore, watchdog e sicurezza. ESPHome è solo un gateway tra rete e seriale: non servono cloud né MQTT. Questo è un firmware di sviluppo, non un prodotto certificato per la sicurezza. Non lasciare mai incustodito un riscaldatore sperimentale.
+Revisione firmware R13, per la scheda SPA001-MB V1.2. La scheda dell'asciugatore (GD32) continua a gestire riscaldamento, sensori, ventole, prese d'aria, motore, watchdog e sicurezza. ESPHome è solo un gateway tra rete e seriale: non servono cloud né MQTT. Questo è un firmware di sviluppo, non un prodotto certificato per la sicurezza. Non lasciare mai incustodito un riscaldatore sperimentale.
 
 Installazione passo passo con foto: [installation.it.md](../docs/installation.it.md). Cosa mostra e cosa fa Home Assistant: [home-assistant.it.md](../docs/home-assistant.it.md).
 
@@ -83,7 +83,7 @@ Righe ASCII: `@<id>,<verb>,<unsigned argument>*<CRC16>\n`. L'ID non è zero. Il 
 | `NONSTOP`, `PRECISION` | 0 o 1, solo da fermo |
 | `VENTS` | 1 prese d'aria a intervalli durante l'asciugatura, 0 sempre aperte |
 | `MAINTAIN` | mantenimento in stampa: 0 = in base al materiale, oppure 45–100 a passi di 5. Sostituisce il ciclo in corso |
-| `STORAGE` | conservazione intelligente: 0 = spenta, oppure 5–60 %RH a passi di 5 |
+| `STORAGE` | conservazione intelligente: 0 = spenta, 1 = per materiale (R13), oppure 5–60 %RH a passi di 5 |
 | `UPDATE`, `INSTALL` | aggiornamento del firmware dell'asciugatore, vedi [aggiornamento remoto](../docs/remote-firmware-update.it.md#protocollo) |
 
 Bit di `PROGRAM`: 0–3 = (temperatura − 45) / 5; 4–11 = minuti / 30; 12–18 = RH; 19–26 = minuti di mantenimento / 30; 27–31 = 0. L'asciugatore controlla intervalli e coerenza prima di cambiare qualsiasi cosa. Home Assistant lo espone come azione `esphome.elegoo_h1_ht_set_drying_program` (temperature, minutes, humidity, hold_minutes); non avvia un ciclo.
@@ -104,7 +104,7 @@ Circa una volta al secondo l'asciugatore invia coppie `chiave:valore` separate d
 | `proto`, `armed`, `fan_set`, `rot_speed`, `rot_runs` | versione del protocollo (3) e impostazioni |
 | `rx_bad`, `rx_drop`, `rx_over`, `tx_abort` | contatori UART dall'avvio dell'asciugatore |
 | `disp_econ`, `backlight` | display economy e stato reale della retroilluminazione |
-| `fw_build` | build installata, 12 per la R12 |
+| `fw_build` | build installata, 13 per la R13 |
 | `mode` | 0 a tempo, 1 non-stop, 2 mantenimento in stampa, 3 ciclo di conservazione intelligente |
 | `precise`, `storage`, `vents` | termostato di precisione, livello di conservazione intelligente, prese d'aria a intervalli |
 
@@ -130,4 +130,4 @@ python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin
 
 `hardware_test.py` richiede Unicorn 2.1.4 e il relativo `nm` ARM. `gateway_test.py` gira su Linux e pilota il firmware dell'asciugatore in Unicorn a partire dalla configurazione reale del gateway, su un collegamento half duplex come quello del D1 Mini. Valida entrambi i file delle schede con `esphome config` e segreti di prova. Il proprietario compila e installa la build ESPHome da Home Assistant Device Builder.
 
-La R12 ha superato la build ARM pulita, i test unitari, del touchscreen e dell'emulatore, il test del gateway e la validazione ESPHome di entrambi i file delle schede. I test fisici sull'asciugatore reale sono elencati nella [guida all'installazione](../docs/installation.it.md#prima-prova-reale).
+La R13 ha superato la build ARM pulita, i test unitari, del touchscreen e dell'emulatore, il test del gateway e la validazione ESPHome di entrambi i file delle schede. I test fisici sull'asciugatore reale sono elencati nella [guida all'installazione](../docs/installation.it.md#prima-prova-reale).

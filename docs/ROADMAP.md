@@ -28,7 +28,8 @@ Status: 2026-12-18. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R10 | Vents at intervals while drying | Works on a real dryer: chamber only about 0.6 °C warmer; effect on drying not measured |
 | R11 | About page credits the original author and this fork; documentation in English and Italian | Software tests passed; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 8 minutes, settings kept) |
 | R12 | 13 more built-in materials: PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF; dryer modes as presets of the Dryer card; duplicate entities removed | Software tests passed; installed on the dryer over Wi-Fi through the D1 Mini on 2026-12-18 (about 8 minutes, settings kept) |
-| R13 | Smart storage per material, PrintBuddy integration and optional advanced workflows | Planned |
+| R13 | Smart storage by material: each material's own humidity level, time and temperature; Home Assistant select with Off, By material and fixed levels | Software tests passed; not yet installed on the dryer |
+| R14 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 

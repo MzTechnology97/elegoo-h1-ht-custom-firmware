@@ -2,7 +2,7 @@
 
 **English** · [Italiano](home-assistant.it.md)
 
-Revision R12, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
+Revision R13, experimental. Installation and wiring: [installation.md](installation.md). Serial protocol: [ESPHome setup](../esphome/README.md). Dryer updates: [remote firmware update](remote-firmware-update.md).
 
 ## How it fits together
 
@@ -26,7 +26,7 @@ Names are the display names from the YAML. Entity IDs depend on your device name
 | --- | --- |
 | Controls | **Dryer** (start, stop, target temperature and mode, see [Thermostat card](#thermostat-card)), Pause drying, Filament profile, Drying duration (30–5760 min, 30 min steps), Humidity target (0 = timed, up to 99%), Humidity hold (30 min steps), Spool rotation (Off / Interval / Continuous), Manual fan duty (0–100%) |
 | Sensors | Chamber temperature, Chamber humidity, Dew point, Absolute humidity, Dryer phase, Remaining time, Time at target, Last command result, Lid open, Estimated heater power, Estimated heater energy, Dryer firmware (update), Dryer firmware status |
-| Configuration | Smart storage humidity (0 = off, 5–60%), Vents at intervals, Precision thermostat, Display economy, Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5), Nominal heater power for estimate (0 = off), Reinstall dryer firmware |
+| Configuration | Smart storage level (Off, By material, 5–60%), Vents at intervals, Precision thermostat, Display economy, Rotation speed (50–200%, 25% steps), Rotation runs per interval (1–5), Nominal heater power for estimate (0 = off), Reinstall dryer firmware |
 | Diagnostic | Heater temperature, Fan speed, Fan duty, Fault code, Heater active, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault, Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, Display economy available, Display backlight active, WiFi RSSI, ESP uptime, ESP reset reason, UART frame counters |
 
 **Removed in the December 2026 cleanup** because the Dryer card does the same: the buttons Start drying, Resume drying, Stop drying and Start print maintenance, the switches Non-stop drying and Spool rotation enabled, and Target temperature, Profile index and Dryer mode. After the ESPHome update Home Assistant shows them as unavailable: delete them from **Settings > Entities**, and move cards and automations to the Dryer entity (`climate.set_hvac_mode`, `climate.set_temperature`, `climate.set_preset_mode`).
@@ -51,7 +51,7 @@ The **Dryer** climate entity shows and controls the dryer's own thermostat. ESPH
 | Timed | The next start dries for Drying duration, or until Humidity target is held for Humidity hold. Choose it while the dryer is off; Heat starts it. It turns smart storage off | the dryer is off with smart storage off, or drying in this mode |
 | Non-stop | The next start dries with no end, until Off. Choose it while the dryer is off; Heat starts it. It turns smart storage off | the dryer is off with smart storage off, or drying in this mode |
 | Print maintenance | Starts at once: holds the spool warm, until Off. It replaces a running cycle | it is running |
-| Smart storage | Turns smart storage on, at the last Smart storage humidity (30% the first time). The dryer stays off and starts warming the spool by itself when the chamber reaches that humidity | the dryer is off with smart storage on, or warming in a storage run |
+| Smart storage | Turns smart storage on, at the last Smart storage level (By material the first time). The dryer stays off and starts warming the spool by itself when the chamber reaches that humidity | the dryer is off with smart storage on, or warming in a storage run |
 
 Pause is the only command the card does not have: use **Pause drying**, and Heat to resume.
 
@@ -93,12 +93,29 @@ These are starting values chosen for this fork, not manufacturer data. Check tha
 
 ### Smart storage
 
-**Smart storage humidity** is the chamber humidity at which the dryer starts by itself; 0 turns it off. A run starts when the lid is closed, humidity stays at or above the level for 5 minutes and nobody has touched the display for 60 seconds. It holds the maintenance temperature for 2 hours and ends after 4 hours at most. The next check comes at least 2 hours later, because warm air reads low humidity. After power-on it waits 10 minutes. STOP ends the current run and leaves the mode on. A fault blocks further runs until it is acknowledged.
+**Smart storage level** is the chamber humidity at which the dryer starts by itself: Off, **By material**, or a fixed 5–60%. A run starts when the lid is closed, humidity stays at or above the level for 5 minutes and nobody has touched the display for 60 seconds. It holds the maintenance temperature for 2 hours, or the material's time, and ends at most 2 hours later. The next check comes at least 2 hours later, because warm air reads low humidity. After power-on it waits 10 minutes. STOP ends the current run and leaves the mode on. A fault blocks further runs until it is acknowledged.
+
+With **By material** (R13) each built-in material has its own level and time; the temperature is its print maintenance temperature:
+
+| Material | Starts at | Warms for |
+| --- | --- | --- |
+| PP | 45% RH | 2 h |
+| PLA, ABS, ASA, HIPS | 40% RH | 2 h |
+| PETG, PET, PLA-CF, PCTG, ABS-GF, ASA-CF | 35% RH | 2 h |
+| PETG-CF, PET-CF, PBT | 30% RH | 2 h |
+| TPU, PVB, PC-ABS | 30% RH | 3 h |
+| PC, PA12-CF | 25% RH | 3 h |
+| PA, PAHT-CF, PA6-CF | 20% RH | 4 h |
+| PVA, PPA-CF | 15% RH | 4 h |
+| Custom and saved profiles | 10% RH above their humidity target (15–60%), else 30% | 2 h |
+
+A run ends 2 hours after its time at temperature at the latest. A fixed level keeps 2 hours for every material.
 
 The dryer does this alone, without Wi-Fi or Home Assistant. **It heats unattended**: leave it off until the dryer has passed supervised trials.
 
 <p align="center">
   <img src="images/smart-storage.png" width="320" alt="Smart storage level">
+  <img src="images/smart-storage-material.png" width="320" alt="Smart storage by material">
   <img src="images/home-storage.png" width="320" alt="Home screen with smart storage on">
 </p>
 

@@ -1569,6 +1569,10 @@ def test_remote_control(image, nm):
         yield from ask("STORAGE", 27, code=3)
         status = yield from ask("STORAGE", 25)  # The emulated chamber reads 30 %RH.
         assert (status["phase"], status["storage"]) == ("0", "25")
+        yield from ask("STORAGE", 2, code=3)
+        status = yield from ask("STORAGE", 1)  # By material, added in R13.
+        assert (status["phase"], status["storage"]) == ("0", "1")
+        yield from ask("STORAGE", 25)
         link.board.lid_open = True
         yield from wait_reply(link, dict)
         yield from ask("START", code=4)

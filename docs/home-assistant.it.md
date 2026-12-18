@@ -2,7 +2,7 @@
 
 [English](home-assistant.md) · **Italiano**
 
-Revisione R12, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
+Revisione R13, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
 
 ## Come funziona
 
@@ -26,7 +26,7 @@ I nomi sono quelli visualizzati nel YAML. Gli ID delle entità dipendono dal nom
 | --- | --- |
 | Controlli | **Dryer** (avvio, arresto, temperatura target e modalità, vedi [Scheda termostato](#scheda-termostato)), Pause drying, Filament profile, Drying duration (30–5760 min, a passi di 30 min), Humidity target (0 = a tempo, fino a 99%), Humidity hold (a passi di 30 min), Spool rotation (Off / Interval / Continuous), Manual fan duty (0–100%) |
 | Sensori | Chamber temperature, Chamber humidity, Dew point, Absolute humidity, Dryer phase, Remaining time, Time at target, Last command result, Lid open, Estimated heater power, Estimated heater energy, Dryer firmware (update), Dryer firmware status |
-| Configurazione | Smart storage humidity (0 = spento, 5–60%), Vents at intervals, Precision thermostat, Display economy, Rotation speed (50–200%, a passi di 25%), Rotation runs per interval (1–5), Nominal heater power for estimate (0 = spento), Reinstall dryer firmware |
+| Configurazione | Smart storage level (Off, By material, 5–60%), Vents at intervals, Precision thermostat, Display economy, Rotation speed (50–200%, a passi di 25%), Rotation runs per interval (1–5), Nominal heater power for estimate (0 = spento), Reinstall dryer firmware |
 | Diagnostica | Heater temperature, Fan speed, Fan duty, Fault code, Heater active, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault, Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, Display economy available, Display backlight active, WiFi RSSI, ESP uptime, ESP reset reason, contatori dei frame UART |
 
 **Tolti con il riordino di dicembre 2026** perché la scheda Dryer fa la stessa cosa: i pulsanti Start drying, Resume drying, Stop drying e Start print maintenance, gli interruttori Non-stop drying e Spool rotation enabled, e Target temperature, Profile index e Dryer mode. Dopo l'aggiornamento di ESPHome Home Assistant li mostra come non disponibili: eliminali da **Impostazioni > Entità**, e sposta schede e automazioni sull'entità Dryer (`climate.set_hvac_mode`, `climate.set_temperature`, `climate.set_preset_mode`).
@@ -51,7 +51,7 @@ L'entità climate **Dryer** mostra e controlla il termostato dell'asciugatore. E
 | Timed (a tempo) | Il prossimo avvio asciuga per Drying duration, oppure finché Humidity target resta raggiunta per Humidity hold. Sceglilo ad asciugatore spento; Heat lo avvia. Spegne lo smart storage | l'asciugatore è spento con lo smart storage spento, o asciuga in questa modalità |
 | Non-stop | Il prossimo avvio asciuga senza fine, fino a Off. Sceglilo ad asciugatore spento; Heat lo avvia. Spegne lo smart storage | l'asciugatore è spento con lo smart storage spento, o asciuga in questa modalità |
 | Print maintenance (mantenimento stampa) | Parte subito: tiene calda la bobina fino a Off. Sostituisce un ciclo in corso | è in corso |
-| Smart storage | Accende lo smart storage, all'ultimo valore di Smart storage humidity (30% la prima volta). L'asciugatore resta spento e scalda la bobina da solo quando l'umidità della camera arriva a quel valore | l'asciugatore è spento con lo smart storage acceso, o sta scaldando in un avvio di storage |
+| Smart storage | Accende lo smart storage, all'ultimo valore di Smart storage level (By material la prima volta). L'asciugatore resta spento e scalda la bobina da solo quando l'umidità della camera arriva a quel valore | l'asciugatore è spento con lo smart storage acceso, o sta scaldando in un avvio di storage |
 
 La pausa è l'unico comando che la scheda non ha: usa **Pause drying**, e Heat per riprendere.
 
@@ -93,12 +93,29 @@ Sono valori di partenza scelti per questo fork, non dati del produttore. Verific
 
 ### Smart storage (conservazione intelligente)
 
-**Smart storage humidity** è l'umidità della camera alla quale l'asciugatore parte da solo; 0 lo spegne. Un'esecuzione parte quando il coperchio è chiuso, l'umidità resta pari o sopra il livello per 5 minuti e nessuno tocca il display da 60 secondi. Mantiene la temperatura di mantenimento per 2 ore e termina dopo 4 ore al massimo. Il controllo successivo arriva almeno 2 ore dopo, perché l'aria calda dà letture di umidità basse. Dopo l'accensione attende 10 minuti. STOP termina l'esecuzione corrente e lascia la modalità attiva. Un errore blocca le esecuzioni successive finché non viene confermato.
+**Smart storage level** è l'umidità della camera alla quale l'asciugatore parte da solo: Off, **By material** (per materiale) o un valore fisso 5–60%. Un'esecuzione parte quando il coperchio è chiuso, l'umidità resta pari o sopra il livello per 5 minuti e nessuno tocca il display da 60 secondi. Mantiene la temperatura di mantenimento per 2 ore, o per il tempo del materiale, e termina al più tardi 2 ore dopo. Il controllo successivo arriva almeno 2 ore dopo, perché l'aria calda dà letture di umidità basse. Dopo l'accensione attende 10 minuti. STOP termina l'esecuzione corrente e lascia la modalità attiva. Un errore blocca le esecuzioni successive finché non viene confermato.
+
+Con **By material** (R13) ogni materiale predefinito ha il suo livello e il suo tempo; la temperatura è quella del suo mantenimento stampa:
+
+| Materiale | Parte da | Scalda per |
+| --- | --- | --- |
+| PP | 45% RH | 2 h |
+| PLA, ABS, ASA, HIPS | 40% RH | 2 h |
+| PETG, PET, PLA-CF, PCTG, ABS-GF, ASA-CF | 35% RH | 2 h |
+| PETG-CF, PET-CF, PBT | 30% RH | 2 h |
+| TPU, PVB, PC-ABS | 30% RH | 3 h |
+| PC, PA12-CF | 25% RH | 3 h |
+| PA, PAHT-CF, PA6-CF | 20% RH | 4 h |
+| PVA, PPA-CF | 15% RH | 4 h |
+| Custom e profili salvati | 10% RH sopra la loro umidità da raggiungere (15–60%), altrimenti 30% | 2 h |
+
+Un'esecuzione termina al più tardi 2 ore dopo il suo tempo in temperatura. Un livello fisso tiene 2 ore per ogni materiale.
 
 L'asciugatore fa tutto da solo, senza Wi-Fi né Home Assistant. **Scalda senza sorveglianza**: lascialo spento finché l'asciugatore non ha superato prove supervisionate.
 
 <p align="center">
   <img src="images/smart-storage.png" width="320" alt="Livello di smart storage">
+  <img src="images/smart-storage-material.png" width="320" alt="Smart storage per materiale">
   <img src="images/home-storage.png" width="320" alt="Schermata Home con smart storage attivo">
 </p>
 

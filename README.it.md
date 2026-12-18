@@ -4,7 +4,7 @@
 
 Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware) per l'**asciugatore di filamento ELEGOO H1 HT** aggiunge il controllo via Wi-Fi. Un Wemos D1 Mini montato dentro l'asciugatore fa girare ESPHome. Così Home Assistant può fare tutto quello che fa il touchscreen, e il firmware dell'asciugatore si aggiorna senza riaprirlo.
 
-**Versione attuale: Beta 0.21-R12** · sperimentale · [Licenza MIT](LICENSE)
+**Versione attuale: Beta 0.21-R13** · sperimentale · [Licenza MIT](LICENSE)
 
 <p align="center">
   <img src="docs/images/home-drying.png" width="400" alt="Schermata principale durante un ciclo a umidità">
@@ -26,7 +26,7 @@ Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/l
 | Velocità fissa della ventola | 50-100% durante l'asciugatura, oppure la velocità automatica |
 | Prese d'aria a intervalli | Prese chiuse, aperte 6 minuti ogni 30, per tenere dentro più calore |
 | Mantenimento stampa | Tiene caldo il filamento mentre alimenta la stampante, finché non lo fermi |
-| Conservazione intelligente | Fa partire da sola un breve riscaldamento quando l'umidità della camera sale |
+| Conservazione intelligente | Fa partire da sola un breve riscaldamento quando l'umidità della camera sale; By material (R13) usa livello, tempo e temperatura di ogni materiale |
 | Stato del Wi-Fi | Un'icona e una pagina sul display mostrano rete, indirizzo, segnale e collegamento a Home Assistant |
 | Temperature fino a 100 °C | Limite più alto, con avviso. Resta a 90 °C o meno: vedi [Temperatura](#temperatura) |
 
@@ -52,7 +52,7 @@ Il D1 Mini prende alimentazione e dati dal connettore di debug a 6 pin dell'asci
 
 ## Schermate
 
-Pagine del touchscreen di R12, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
+Pagine del touchscreen di R13, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
 
 <p align="center">
   <img src="docs/images/home.png" width="300" alt="Schermata principale a riposo">
@@ -138,7 +138,7 @@ make test package
 | --- | --- |
 | `make test` | Test sul PC di ciclo, impostazioni, comandi e aggiornamento |
 | `make preview` | Fa girare il touchscreen sul PC e salva ogni pagina come immagine |
-| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R12.zip`, il pacchetto per la microSD |
+| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R13.zip`, il pacchetto per la microSD |
 | `make release` | Mette anche l'immagine di aggiornamento nel componente ESPHome |
 
 Con Unicorn 2.1.4 installato, `python3 hardware_test.py build/h1ht-beta-0.21.bin` fa girare il firmware in un GD32 emulato, e `python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin` lo comanda dalla vera configurazione ESPHome. I test software non dimostrano la sicurezza fisica.

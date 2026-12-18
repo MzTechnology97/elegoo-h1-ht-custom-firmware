@@ -575,7 +575,9 @@ private:
             return hold(now, inputs, command.arg, false) ? Result::ok : Result::failed;
         }
         if (command.verb == Verb::storage) {
-            if (command.arg > storageHumidityMax || command.arg % storageHumidityStep) return Result::range;
+            if (command.arg != storageByMaterial && (command.arg > storageHumidityMax || command.arg % storageHumidityStep)) {
+                return Result::range;
+            }
             setStorage(command.arg);
             return Result::ok;
         }
@@ -1206,12 +1208,16 @@ private:
             if (page_ == Page::options && cycle_.notice() == Notice::none) go(Page::maintain);
             break;
         case Action::storage: go(Page::storage); break;
+        case Action::storageByMaterial:
+            if (page_ == Page::storage) setStorage(storageByMaterial);
+            break;
         case Action::storageLess:
         case Action::storageMore: {
             if (page_ != Page::storage) break;
-            const auto humidity = cycle_.settings.storageHumidity;
+            // From By material, the buttons step from the material's level.
+            const auto humidity = cycle_.settings.storageTrigger();
             if (action == Action::storageLess) setStorage(humidity <= 10 ? 0 : humidity - storageHumidityStep);
-            else setStorage(!humidity ? 20 : humidity < storageHumidityMax ? humidity + storageHumidityStep : humidity);
+            else setStorage(!humidity ? storageByMaterial : humidity < storageHumidityMax ? humidity + storageHumidityStep : humidity);
             break;
         }
         case Action::network:

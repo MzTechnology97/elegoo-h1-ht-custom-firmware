@@ -64,11 +64,16 @@ globals:
     type: int
     restore_value: false
     initial_value: '0'
-  # Level that choosing the Smart storage preset turns on: the last one the dryer reported, else 30%.
+  # Level that choosing the Smart storage preset turns on: the last one the dryer reported, else by material (1).
   - id: storage_level
     type: int
     restore_value: true
-    initial_value: '30'
+    initial_value: '1'
+  # Smart storage as the dryer last reported it: 0 off, 1 by material, else %RH.
+  - id: storage_now
+    type: int
+    restore_value: false
+    initial_value: '0'
   - id: sent_at
     type: uint32_t
     restore_value: false
@@ -224,8 +229,9 @@ uart:
             if(t.integer("mode")<4) id(dryer_mode).publish_state(modes[t.integer("mode")]);
             id(non_stop).publish_state(t.integer("mode")==1);
             id(precision).publish_state(t.integer("precise")!=0);
-            id(storage_humidity).publish_state(t.get("storage"));
-            if (t.integer("storage")) id(storage_level)=t.integer("storage");
+            id(storage_now)=t.integer("storage");
+            id(storage_humidity).publish_state(id(storage_now)==0 ? std::string("Off") : id(storage_now)==1 ? std::string("By material") : std::to_string(id(storage_now))+"%");
+            if (id(storage_now)) id(storage_level)=id(storage_now);
             id(vent_interval).publish_state(t.has("vents") && t.integer("vents")!=0);
           } else id(dryer_mode).publish_state("Unknown");
           int climate_mode = t.has("mode") && t.has("precise") && t.has("storage") && t.integer("mode")<4 ? static_cast<int>(t.integer("mode")) : -1;
@@ -279,7 +285,7 @@ climate:
             else if (preset == "Smart storage") id(send_command).execute("STORAGE", id(storage_level));
             else {
               const int non_stop = preset == "Non-stop" ? 1 : 0;
-              if (idle && id(storage_humidity).state > 0) {
+              if (idle && id(storage_now) > 0) {
                 const auto before = id(pending_id);
                 id(send_command).execute("STORAGE", 0);
                 if (id(pending_id) && id(pending_id)!=before) {
@@ -697,22 +703,6 @@ number:
           id: send_command
           verb: "ROT_SPEED"
           arg: !lambda 'return static_cast<int>(x);'
-  # The dryer starts warming the spool by itself while chamber humidity stays at or above this level. 0 is off.
-  - platform: template
-    id: storage_humidity
-    name: "Smart storage humidity"
-    entity_category: config
-    min_value: 0
-    max_value: 60
-    step: 5
-    optimistic: false
-    update_interval: never
-    unit_of_measurement: "%"
-    set_action:
-      - script.execute:
-          id: send_command
-          verb: "STORAGE"
-          arg: !lambda 'return static_cast<int>(x);'
   - platform: template
     id: rotation_runs
     name: "Rotation runs per interval"
@@ -835,6 +825,20 @@ select:
             id(send_command).execute("PROFILE", i);
             return;
           }
+  # The dryer warms the spool by itself while chamber humidity stays at or above this level. By material uses
+  # the selected filament's own level, time and temperature (dryer firmware R13 or later).
+  - platform: template
+    id: storage_humidity
+    name: "Smart storage level"
+    entity_category: config
+    options: ["Off", "By material", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%"]
+    optimistic: false
+    update_interval: never
+    set_action:
+      - script.execute:
+          id: send_command
+          verb: "STORAGE"
+          arg: !lambda 'return x == "Off" ? 0 : x == "By material" ? 1 : atoi(x.c_str());'
   - platform: template
     id: rotation
     name: "Spool rotation"

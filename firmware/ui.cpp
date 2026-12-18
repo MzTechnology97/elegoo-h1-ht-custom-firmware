@@ -356,8 +356,9 @@ struct ScreenBuilder {
             !cycle.running() ? LV_SYMBOL_RIGHT : cycle.settings.dryingFan ? time : "Auto");
         targetTemperature(target, cycle.settings.maintenanceCelsius(), cycle.settings.fahrenheit);
         row(370, "Print maintenance", Action::maintain, cycle.mode() == Mode::maintenance ? "On" : target);
-        if (cycle.settings.storageHumidity) lv_snprintf(time, sizeof time, "From %u%% RH", cycle.settings.storageHumidity);
-        row(444, "Smart storage", Action::storage, cycle.settings.storageHumidity ? time : "Off");
+        const auto storage = cycle.settings.storageTrigger();
+        lv_snprintf(time, sizeof time, cycle.settings.storageHumidity == storageByMaterial ? "Auto %u%% RH" : "From %u%% RH", storage);
+        row(444, "Smart storage", Action::storage, storage ? time : "Off");
     }
 
     void maintenance() {
@@ -371,17 +372,26 @@ struct ScreenBuilder {
 
     void storagePage() {
         backPanel("Smart storage");
-        const auto humidity = cycle.settings.storageHumidity;
+        const auto humidity = cycle.settings.storageTrigger();
+        const bool byMaterial = cycle.settings.storageHumidity == storageByMaterial;
         char value[24];
         lv_snprintf(value, sizeof value, "%u%% RH", humidity);
-        auto* field = panel(root, {14, 70, 452, 92}, card, 10);
-        button({14, 20, 72, 52}, LV_SYMBOL_MINUS, Action::storageLess, false, field);
-        button({366, 20, 72, 52}, LV_SYMBOL_PLUS, Action::storageMore, false, field);
+        auto* field = panel(root, {14, 70, 318, 92}, card, 10);
+        button({10, 20, 64, 52}, LV_SYMBOL_MINUS, Action::storageLess, false, field);
+        button({244, 20, 64, 52}, LV_SYMBOL_PLUS, Action::storageMore, false, field);
         lv_obj_center(text(field, humidity ? value : "Off", 0, 0, &lv_font_montserrat_24, accent));
-        char target[24], message[224];
+        button({340, 70, 126, 92}, "By\nmaterial", Action::storageByMaterial, byMaterial);
+        char target[24], message[240];
         targetTemperature(target, cycle.settings.maintenanceCelsius(), cycle.settings.fahrenheit);
-        lv_snprintf(message, sizeof message, "When chamber humidity stays at or above this level for 5 minutes, the dryer warms "
-                    "the spool to %s for 2 hours. It then rests at least 2 hours. Keep the lid closed.", target);
+        const auto minutes = cycle.settings.storageMinutes();
+        if (byMaterial) {
+            lv_snprintf(message, sizeof message, "%s: when chamber humidity stays at or above %u%% RH for 5 minutes, the dryer "
+                        "warms the spool to %s for %u hours. It then rests at least 2 hours. Keep the lid closed.",
+                        profileName(cycle.settings.profile, cycle.settings), humidity, target, minutes / 60);
+        } else {
+            lv_snprintf(message, sizeof message, "When chamber humidity stays at or above this level for 5 minutes, the dryer warms "
+                        "the spool to %s for %u hours. It then rests at least 2 hours. Keep the lid closed.", target, minutes / 60);
+        }
         text(root, message, 16, 178, &lv_font_montserrat_16, muted, 446);
         if (cycle.settings.storageBlocked) {
             text(root, "Stopped by a fault. Change the level or start a cycle to allow it again.", 16, 276,
