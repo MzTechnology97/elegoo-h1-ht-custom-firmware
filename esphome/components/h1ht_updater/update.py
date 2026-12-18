@@ -1,19 +1,18 @@
 """Home Assistant update entity that sends the bundled firmware.ota to the dryer over UART."""
 
 from pathlib import Path
-import struct
-import zlib
 
 import esphome.codegen as cg
 from esphome.components import text_sensor, uart, update
 import esphome.config_validation as cv
 from esphome.const import CONF_RAW_DATA_ID, CONF_STATUS, ENTITY_CATEGORY_DIAGNOSTIC
 
+from .ota_image import validate_ota
+
 AUTO_LOAD = ["text_sensor"]
 DEPENDENCIES = ["uart"]
 
 FIRMWARE = Path(__file__).with_name("firmware.ota")
-MAGIC = 0x31563148  # firmware/update_image.hpp
 
 H1HTUpdater = cg.esphome_ns.namespace("h1ht_updater").class_(
     "H1HTUpdater", update.UpdateEntity, cg.Component, uart.UARTDevice
@@ -21,14 +20,11 @@ H1HTUpdater = cg.esphome_ns.namespace("h1ht_updater").class_(
 
 
 def read_firmware():
-    data = FIRMWARE.read_bytes()
-    magic, packed, packed_crc, _, _, build, header_crc = struct.unpack_from("<7I", data)
-    if (
-        magic != MAGIC
-        or zlib.crc32(data[:24]) != header_crc
-        or zlib.crc32(data[40 : 40 + packed]) != packed_crc
-    ):
-        raise cv.Invalid(f"{FIRMWARE.name} is damaged. Download the component again.")
+    try:
+        data = FIRMWARE.read_bytes()
+        build = validate_ota(data)
+    except (OSError, ValueError) as error:
+        raise cv.Invalid(f"{FIRMWARE.name} is invalid: {error}. Download the component again.") from error
     return data, build
 
 

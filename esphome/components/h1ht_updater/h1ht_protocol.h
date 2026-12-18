@@ -42,7 +42,8 @@ struct Telemetry {
     unsigned checksum=0;
     for(size_t i=star+1;i<line.size();i++){
       char c=line[i]; unsigned n=c>='0'&&c<='9'?c-'0':c>='A'&&c<='F'?c-'A'+10:16;
-      if(n>15)return false; checksum=(checksum<<4)|n;
+      if(n>15)return false;
+      checksum=(checksum<<4)|n;
     }
     auto body=line.substr(0,star);
     if(crc(body)!=checksum || body.rfind("chamber_C:",0)!=0) return false;
@@ -54,27 +55,53 @@ struct Telemetry {
       if(!values.emplace(body.substr(pos,split-pos),body.substr(split+1,end-split-1)).second)return false;
       pos=end+1;
     }
-    for(auto key:{"chamber_C","heater_C","rh_pct","chamber_valid","heater_valid","rh_valid","lid_open","heat_on",
-                 "fan_rpm_est","fan_pwm_pct","exhaust_closed","inlet_closed","exhaust_fault","inlet_fault",
-                 "target_C","remaining_s","duration_s","rh_target","hold_min","profile","rotation","notice",
-                 "phase","remote_start","ack_id","ack_code","ms"}) {
-      auto it=values.find(key); if(it==values.end())return false;
-      char *e=nullptr; double v=strtod(it->second.c_str(),&e);
-      if(!e||*e||!std::isfinite(v))return false;
+    // The firmware emits real-valued sensor readings and unsigned decimal
+    // counters/enum values. Validate the type that the YAML actually consumes.
+    // Unknown extension keys remain allowed for forward compatibility.
+    for (auto key : {"chamber_C", "heater_C", "rh_pct"}) {
+      auto it = values.find(key);
+      if (it == values.end()) return false;
+      const auto &text = it->second;
+      char *end = nullptr;
+      const float value = strtof(text.c_str(), &end);
+      if (end != text.c_str() + text.size() || end == text.c_str() || !std::isfinite(value)) return false;
+    }
+    const auto unsigned_field = [this](const char *key, bool boolean = false) {
+      auto it = values.find(key);
+      if (it == values.end() || it->second.empty()) return false;
+      uint32_t value = 0;
+      for (char c : it->second) {
+        if (c < '0' || c > '9') return false;
+        const auto digit = static_cast<uint32_t>(c - '0');
+        if (value > (UINT32_MAX - digit) / 10u) return false;
+        value = value * 10u + digit;
+      }
+      return !boolean || (it->second == "0" || it->second == "1");
+    };
+    for (auto key : {"chamber_valid", "heater_valid", "rh_valid", "lid_open", "heat_on",
+                    "exhaust_closed", "inlet_closed", "exhaust_fault", "inlet_fault", "remote_start"}) {
+      if (!unsigned_field(key, true)) return false;
+    }
+    for (auto key : {"fan_rpm_est", "fan_pwm_pct", "target_C", "remaining_s", "duration_s",
+                    "rh_target", "hold_min", "profile", "rotation", "notice", "phase",
+                    "ack_id", "ack_code", "ms"}) {
+      if (!unsigned_field(key)) return false;
     }
     if (values.count("proto")) {
-      for (auto key : {"proto","armed","fan_set","rot_speed","rot_runs","rx_bad","rx_drop","rx_over","tx_abort","heat_ticks","at_temp_s"}) {
-        auto it=values.find(key); if(it==values.end() || it->second.empty()) return false;
-        for(char c:it->second) if(c<'0'||c>'9') return false;
-        char* end=nullptr; unsigned long long n=strtoull(it->second.c_str(),&end,10);
-        if(*end || n>UINT32_MAX) return false;
+      for (auto key : {"proto", "fan_set", "rot_speed", "rot_runs", "rx_bad", "rx_drop", "rx_over",
+                      "tx_abort", "heat_ticks", "at_temp_s"}) {
+        if (!unsigned_field(key)) return false;
       }
+      if (!unsigned_field("armed", true)) return false;
     }
     if (values.count("disp_econ") || values.count("backlight")) {
-      for (auto key : {"disp_econ","backlight"}) {
-        auto it=values.find(key);
-        if(it==values.end() || (it->second!="0" && it->second!="1")) return false;
-      }
+      if (!unsigned_field("disp_econ", true) || !unsigned_field("backlight", true)) return false;
+    }
+    for (auto key : {"fw_build", "mode", "storage"}) {
+      if (values.count(key) && !unsigned_field(key)) return false;
+    }
+    for (auto key : {"precise", "vents"}) {
+      if (values.count(key) && !unsigned_field(key, true)) return false;
     }
     return true;
   }

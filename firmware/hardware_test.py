@@ -1591,7 +1591,24 @@ def test_remote_control(image, nm):
 
 
 def test_storage_start(image, nm):
-    """A humid chamber starts a run ten minutes after power-on without any command."""
+    """Require local permission for a remote storage start, then test the normal automatic run."""
+    checked = []
+
+    def denied(link):
+        status = yield from wait_reply(link, dict)
+        assert status[b"armed"] == b"0"
+        for level, expected in ((1, b"5"), (25, b"5"), (0, b"1")):
+            link.command("STORAGE", level)
+            status = yield from wait_reply(link, dict)
+            while int(status[b"ack_id"]) != link.identifier:
+                status = yield from wait_reply(link, dict)
+            assert status[b"ack_code"] == expected, (level, status)
+            assert status[b"phase"] == b"0" and status[b"storage"] == b"0"
+        checked.append(True)
+
+    assert not running_application(Board(image, nm), denied, armed=False)
+    assert checked
+
     started = []
 
     def script(link):

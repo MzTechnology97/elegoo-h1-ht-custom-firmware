@@ -1,4 +1,5 @@
 #include "remote_command.hpp"
+#include "uart_history.hpp"
 #include <cassert>
 #include <cstdio>
 #include <string>
@@ -52,5 +53,18 @@ int main() {
     assert(!parseData(block(("0,"+std::string(260,'/')).c_str()).c_str(),d));
     auto flipped=block("192,AAEC/w=="); flipped[6]='B';
     assert(!parseData(flipped.c_str(),d) && !parseData(frame("192,AAEC/w==").c_str(),d));
-    std::puts("Remote protocol CRC, strict command parsing, atomic program and update blocks passed.");
+    // A data line can outlive an OTA session; the history buffer must not
+    // accept a line accumulated with the larger OTA bound.
+    using namespace h1::cold::uart;
+    char history[historyCapacity][messageCapacity + 1]{};
+    std::memset(history[1], 'X', sizeof history[1]);
+    const std::string maximum(messageCapacity, 'a');
+    assert(copyHistoryLine(history[0], maximum.c_str(), static_cast<unsigned>(maximum.size())));
+    assert(std::strcmp(history[0], maximum.c_str()) == 0);
+    assert(!copyHistoryLine(history[0], full.c_str(), static_cast<unsigned>(full.size())));
+    assert(!copyHistoryLine(history[0], full.c_str(), messageCapacity + 1));
+    assert(!copyHistoryLine(history[0], "", 0));
+    assert(std::strcmp(history[0], maximum.c_str()) == 0);
+    for (char byte : history[1]) assert(byte == 'X');
+    std::puts("Remote protocol CRC, strict command parsing, atomic program, update blocks and history bounds passed.");
 }

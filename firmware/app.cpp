@@ -578,6 +578,9 @@ private:
             if (command.arg != storageByMaterial && (command.arg > storageHumidityMax || command.arg % storageHumidityStep)) {
                 return Result::range;
             }
+            // Enabling storage can schedule heating later, so require the
+            // same local consent as START and MAINTAIN; disabling stays available.
+            if (command.arg && !cycle_.settings.remoteArmed) return Result::local_confirmation;
             setStorage(command.arg);
             return Result::ok;
         }

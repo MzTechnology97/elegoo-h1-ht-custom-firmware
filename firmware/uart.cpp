@@ -212,11 +212,12 @@ void consumeInput(std::uint32_t now) {
                     } else ++invalidCommands;
                 } else if (pendingMessage[0] == '#' && updater::active()) {
                     updater::receive(pendingMessage, now);
-                } else {
-                    std::memcpy(messages[nextMessage], pendingMessage, pendingLength + 1);
+                } else if (copyHistoryLine(messages[nextMessage], pendingMessage, pendingLength)) {
                     nextMessage = (nextMessage + 1) % historyCapacity;
                     if (storedMessages < historyCapacity) ++storedMessages;
                     messagesChanged = true;
+                } else {
+                    ++invalidCommands;
                 }
             }
             pendingLength = 0;
