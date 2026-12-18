@@ -52,6 +52,23 @@ globals:
   - id: queued_command
     type: std::string
     restore_value: false
+  # A preset that needs two commands sends the second only after the dryer accepted the first.
+  - id: follow_after
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: follow_verb
+    type: std::string
+    restore_value: false
+  - id: follow_arg
+    type: int
+    restore_value: false
+    initial_value: '0'
+  # Level that choosing the Smart storage preset turns on: the last one the dryer reported, else 30%.
+  - id: storage_level
+    type: int
+    restore_value: true
+    initial_value: '30'
   - id: sent_at
     type: uint32_t
     restore_value: false
@@ -208,15 +225,23 @@ uart:
             id(non_stop).publish_state(t.integer("mode")==1);
             id(precision).publish_state(t.integer("precise")!=0);
             id(storage_humidity).publish_state(t.get("storage"));
+            if (t.integer("storage")) id(storage_level)=t.integer("storage");
             id(vent_interval).publish_state(t.has("vents") && t.integer("vents")!=0);
           } else id(dryer_mode).publish_state("Unknown");
-          const int climate_mode = t.has("mode") && t.has("precise") && t.has("storage") && t.integer("mode")<4 ? static_cast<int>(t.integer("mode")) : -1;
+          int climate_mode = t.has("mode") && t.has("precise") && t.has("storage") && t.integer("mode")<4 ? static_cast<int>(t.integer("mode")) : -1;
+          // Off with smart storage on is the Smart storage mode: the dryer waits for the humidity level.
+          const bool cycle_open = t.integer("phase")>=1 && t.integer("phase")<=4;
+          if ((climate_mode==0 || climate_mode==1) && !cycle_open && t.integer("storage")) climate_mode=3;
           id(dryer_climate).on_telemetry(id(chamber).state, id(rh).state, t.get("target_C"), t.integer("phase"), t.integer("heat_on") != 0, climate_mode);
           if (id(pending_id) && t.integer("ack_id")==id(pending_id)) {
             id(pending_id)=0;
             const char* results[]={"No result","OK","Busy","Invalid value","Safety interlock","Local confirmation required","Failed"};
             auto code=t.integer("ack_code");
             id(command_result).publish_state(code<7 ? results[code] : "Unknown result");
+            if (id(follow_after)==t.integer("ack_id")) {
+              id(follow_after)=0;
+              if (code==1) id(send_command).execute(id(follow_verb), id(follow_arg));
+            }
           }
           // The ESP8266 software UART cannot receive while it sends, so use the pause after a telemetry line.
           static uint32_t network_at = 0;
@@ -246,12 +271,22 @@ climate:
           if (mode.has_value() && *mode == climate::CLIMATE_MODE_OFF) {
             id(send_command).execute("STOP", 0);
           } else if (x.has_custom_preset()) {
-            // Timed and Non-stop choose how the next cycle runs; Print maintenance starts holding at once.
+            // One mode at a time. Timed and Non-stop choose how the next start runs and turn smart storage off;
+            // Smart storage waits, off, for its humidity level; Print maintenance starts holding at once.
             const auto preset = x.get_custom_preset();
+            const bool idle = id(phase).state=="Idle" || id(phase).state=="Finished";
             if (preset == "Print maintenance") id(send_command).execute("MAINTAIN", 0);
-            else if (preset == "Non-stop") id(send_command).execute("NONSTOP", 1);
-            else if (preset == "Timed") id(send_command).execute("NONSTOP", 0);
-            else id(command_result).publish_state("Smart storage starts by itself: set Smart storage humidity");
+            else if (preset == "Smart storage") id(send_command).execute("STORAGE", id(storage_level));
+            else {
+              const int non_stop = preset == "Non-stop" ? 1 : 0;
+              if (idle && id(storage_humidity).state > 0) {
+                const auto before = id(pending_id);
+                id(send_command).execute("STORAGE", 0);
+                if (id(pending_id) && id(pending_id)!=before) {
+                  id(follow_after)=id(pending_id); id(follow_verb)="NONSTOP"; id(follow_arg)=non_stop;
+                }
+              } else id(send_command).execute("NONSTOP", non_stop);
+            }
           } else if (temperature.has_value()) {
             // A new temperature never starts heat, even when the same call also asks for it.
             id(send_command).execute("TEMP", lroundf(*temperature));

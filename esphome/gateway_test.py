@@ -45,7 +45,7 @@ interval:
           auto preset = [&](const char *value) { auto call = c->make_call(); call.set_preset(value); call.perform(); };
           // Act while the dryer is sending its next line: the worst moment for a command.
           if (millis() - id(last_rx) < 500) return;
-          if (!id(dryer_link).state || millis() - id(at) < 3000 || id(pending_id) || id(step) > 11) return;
+          if (!id(dryer_link).state || millis() - id(at) < 3000 || id(pending_id) || id(step) > 12) return;
           if (id(step) == 11 && !id(vent_interval).state) return;  // The dryer must report the new setting.
           ESP_LOGI("test", "step %d: %s|%s|%.0f|%s|%s|", id(step), id(phase).state.c_str(), id(dryer_mode).state.c_str(),
                    c->target_temperature, id(command_result).state.c_str(), c->get_custom_preset().str().c_str());
@@ -62,6 +62,7 @@ interval:
             case 8: { auto call = id(storage_humidity).make_call(); call.set_value(35); call.perform(); } break;
             case 9: heat(climate::CLIMATE_MODE_OFF); break;
             case 10: id(vent_interval).turn_on(); break;
+            case 11: preset("Timed"); break;  // Turns smart storage off, then non-stop.
           }
 """
 
@@ -76,7 +77,8 @@ EXPECTED = [
     "Drying|Print maintenance|55|OK|Print maintenance|",
     "Drying|Print maintenance|60|OK|Print maintenance|",
     "Drying|Print maintenance|60|OK|Print maintenance|",
-    "Idle|Timed|70|OK|Timed|",
+    "Idle|Timed|70|OK|Smart storage|",  # Off with smart storage on.
+    "Idle|Timed|70|OK|Smart storage|",
     "Idle|Timed|70|OK|Timed|",
 ]
 

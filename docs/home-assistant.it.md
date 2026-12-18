@@ -48,10 +48,10 @@ L'entità climate **Dryer** mostra e controlla il termostato dell'asciugatore. E
 
 | Preset | Cosa fa quando lo scegli | Compare quando |
 | --- | --- | --- |
-| Timed (a tempo) | Il prossimo avvio asciuga per Drying duration, oppure finché Humidity target resta raggiunta per Humidity hold. Sceglilo ad asciugatore spento; Heat lo avvia | l'asciugatore è spento o asciuga in questa modalità |
-| Non-stop | Il prossimo avvio asciuga senza fine, fino a Off. Sceglilo ad asciugatore spento; Heat lo avvia | l'asciugatore è spento o asciuga in questa modalità |
+| Timed (a tempo) | Il prossimo avvio asciuga per Drying duration, oppure finché Humidity target resta raggiunta per Humidity hold. Sceglilo ad asciugatore spento; Heat lo avvia. Spegne lo smart storage | l'asciugatore è spento con lo smart storage spento, o asciuga in questa modalità |
+| Non-stop | Il prossimo avvio asciuga senza fine, fino a Off. Sceglilo ad asciugatore spento; Heat lo avvia. Spegne lo smart storage | l'asciugatore è spento con lo smart storage spento, o asciuga in questa modalità |
 | Print maintenance (mantenimento stampa) | Parte subito: tiene calda la bobina fino a Off. Sostituisce un ciclo in corso | è in corso |
-| Smart storage | Niente: parte da solo quando l'umidità arriva a Smart storage humidity | l'ha avviato l'asciugatore |
+| Smart storage | Accende lo smart storage, all'ultimo valore di Smart storage humidity (30% la prima volta). L'asciugatore resta spento e scalda la bobina da solo quando l'umidità della camera arriva a quel valore | l'asciugatore è spento con lo smart storage acceso, o sta scaldando in un avvio di storage |
 
 La pausa è l'unico comando che la scheda non ha: usa **Pause drying**, e Heat per riprendere.
 

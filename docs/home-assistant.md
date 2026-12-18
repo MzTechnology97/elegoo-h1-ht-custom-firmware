@@ -48,10 +48,10 @@ The **Dryer** climate entity shows and controls the dryer's own thermostat. ESPH
 
 | Preset | What it does when chosen | Shown when |
 | --- | --- | --- |
-| Timed | The next start dries for Drying duration, or until Humidity target is held for Humidity hold. Choose it while the dryer is off; Heat starts it | the dryer is off or drying in this mode |
-| Non-stop | The next start dries with no end, until Off. Choose it while the dryer is off; Heat starts it | the dryer is off or drying in this mode |
+| Timed | The next start dries for Drying duration, or until Humidity target is held for Humidity hold. Choose it while the dryer is off; Heat starts it. It turns smart storage off | the dryer is off with smart storage off, or drying in this mode |
+| Non-stop | The next start dries with no end, until Off. Choose it while the dryer is off; Heat starts it. It turns smart storage off | the dryer is off with smart storage off, or drying in this mode |
 | Print maintenance | Starts at once: holds the spool warm, until Off. It replaces a running cycle | it is running |
-| Smart storage | Nothing: it starts by itself when Smart storage humidity is reached | the dryer started it |
+| Smart storage | Turns smart storage on, at the last Smart storage humidity (30% the first time). The dryer stays off and starts warming the spool by itself when the chamber reaches that humidity | the dryer is off with smart storage on, or warming in a storage run |
 
 Pause is the only command the card does not have: use **Pause drying**, and Heat to resume.
 
