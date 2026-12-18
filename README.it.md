@@ -129,6 +129,9 @@ La guida completa, passo per passo con foto e controlli, è in **[docs/installat
 3. A spina staccata, collega il D1 Mini al connettore a 6 pin e fissalo dentro.
 4. Sul display attiva **Settings > Experimental > UART** e controlla **Allow remote start**.
 5. Aggiungi il dispositivo in Home Assistant. Da lì in poi l'asciugatore si aggiorna da Home Assistant.
+6. Aggiungi la [scheda dell'asciugatore](docs/home-assistant.it.md#scheda-dellasciugatore) a Home Assistant con un clic, poi scegli **Installa**:
+
+   [![Apri Home Assistant e aggiungi la scheda dell'asciugatore dal Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MzTechnology97&repository=elegoo-h1-ht-custom-firmware&category=plugin)
 
 Hardware supportato: ELEGOO H1 HT con scheda SPA001-MB V1.2 (GD32F303VET6). Va bene anche un ESP32-C3, con [esphome/elegoo-h1-ht.yaml](esphome/elegoo-h1-ht.yaml).
 

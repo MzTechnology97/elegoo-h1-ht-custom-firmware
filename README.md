@@ -129,6 +129,9 @@ The full step-by-step guide, with photos and checks, is in **[docs/installation.
 3. With the dryer unplugged, wire the D1 Mini to the 6-pin header and fix it inside.
 4. On the display, turn on **Settings > Experimental > UART** and check **Allow remote start**.
 5. Add the device in Home Assistant. From now on you update the dryer from there.
+6. Add the [dryer card](docs/home-assistant.md#dryer-card) to Home Assistant with one click, then choose **Install**:
+
+   [![Open your Home Assistant and add the dryer card from the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MzTechnology97&repository=elegoo-h1-ht-custom-firmware&category=plugin)
 
 Supported hardware: ELEGOO H1 HT with mainboard SPA001-MB V1.2 (GD32F303VET6). An ESP32-C3 also works, with [esphome/elegoo-h1-ht.yaml](esphome/elegoo-h1-ht.yaml).
 
