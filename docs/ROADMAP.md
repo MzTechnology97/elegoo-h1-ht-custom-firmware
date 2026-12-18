@@ -1,13 +1,15 @@
 # MzTechnology97 fork — development roadmap
 
-Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 Wemos D1 Mini preferred for the first installation, ESP32-C3 also supported. This is an experimental fork, not a safety-certified product.
+**English** · [Italiano](ROADMAP.it.md)
+
+Status: 2026-12-18. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 Wemos D1 Mini preferred for the first installation, ESP32-C3 also supported. This is an experimental fork, not a safety-certified product.
 
 ## Status and source of truth
 
-- **Published:** code committed to `feature/esphome-remote`; not a stable appliance release.
+- **Published:** code committed to `feature/esphome-remote`, the only branch of this fork; not a stable appliance release.
 - **WIP:** local changes or partial implementation; not ready to install.
 - **Planned:** specification only.
-- **Validated:** distinguish unit tests, emulator, YAML validation, build and real hardware tests. First physical results: [R7 on a real dryer](procedura-flash-remoto.md#prima-prova-reale). The updater took a real dryer from R7 to R8 over Wi-Fi.
+- **Validated:** distinguish unit tests, emulator, YAML validation, build and real hardware tests. First physical results: [trials on a real dryer](installation.md#first-trial-on-a-real-dryer). The updater took a real dryer from R7 to R10 over Wi-Fi.
 - Upstream Beta 0.21 is the base. Keep upstream attribution and MIT license. Do not confuse upstream releases with fork builds.
 
 ## Milestones
@@ -24,7 +26,8 @@ Status: 2026-12-17. Target: ELEGOO H1 HT, SPA001-MB V1.2, GD32F303VET6; ESP8266 
 | R8 | Temperature and duration changes during a cycle, temperature unlock kept after a restart | Installed on a real dryer; the new functions still need a physical trial |
 | R9 | Fixed fan speed during a cycle | Works on a real dryer: about 7000 rpm at 100%, chamber about 67 °C with a 90 °C target |
 | R10 | Vents at intervals while drying | Works on a real dryer: chamber only about 0.6 °C warmer; effect on drying not measured |
-| R11 | PrintBuddy integration and optional advanced workflows | Planned |
+| R11 | About page credits the original author and this fork; documentation in English and Italian | Software tests passed; not yet installed on the dryer |
+| R12 | PrintBuddy integration and optional advanced workflows | Planned |
 
 Numbers are proposed milestones, not release dates. Dependencies and hardware test gates take precedence.
 
@@ -101,7 +104,7 @@ See [remote update](remote-firmware-update.md) and [Home Assistant integration](
 
 ## R7 — full remote control and storage (implemented, experimental)
 
-Behavior: [Home Assistant integration](home-assistant.md#r7-no-remote-limits-print-maintenance-and-smart-storage).
+Behavior: [Home Assistant integration](home-assistant.md#functions).
 
 - [x] Every display function available remotely, up to 100 °C; physical protections and local fault acknowledgement kept.
 - [x] Print maintenance by material, until stopped.
@@ -111,7 +114,7 @@ Behavior: [Home Assistant integration](home-assistant.md#r7-no-remote-limits-pri
 - [x] First trial on the appliance: microSD installation, telemetry, remote start, Wi-Fi page and the first minutes at 85 °C.
 - [ ] Supervised trials on the appliance: above 85 °C, long maintenance, storage thresholds and real humidity readings.
 
-## R11 — PrintBuddy (planned)
+## R12 — PrintBuddy (planned)
 
 - [ ] Expose stable dryer state to PrintBuddy, map materials and readiness, notifications, user-approved programs.
 - [ ] Optional local integration/API; keep GD32 safety autonomous and avoid creating a second source of truth for control.

@@ -1,242 +1,160 @@
-# ELEGOO H1 HT Custom Firmware
+# ELEGOO H1 HT Custom Firmware: remote control fork
 
-> **MzTechnology97 fork - experimental ESPHome remote control.** Current fork revision: Beta 0.21-R10, with full remote control, print maintenance, smart storage and dryer firmware updates over Wi-Fi. Clean ARM build, unit and emulator tests passed; physical qualification remains pending. Upstream releases below do not include fork modifications. Physical safety validation is pending.
+**English** · [Italiano](README.it.md)
 
-**Fork documentation:** [Development roadmap](docs/ROADMAP.md) | [Home Assistant integration](docs/home-assistant.md) | [GD32 firmware update over Wi-Fi](docs/remote-firmware-update.md) | [ESPHome setup and UART protocol](esphome/README.md)
+This fork of [Lukas Hilverda's custom firmware](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware) for the **ELEGOO H1 HT filament dryer** adds Wi-Fi control. A Wemos D1 Mini sits inside the dryer and runs ESPHome. With it, Home Assistant can do everything the touchscreen does, and you can update the dryer firmware without opening the dryer again.
 
-An open-source replacement firmware for the **ELEGOO H1 HT filament dryer**. Get more control over your drying cycles, create custom filament profiles, and monitor temperature and humidity directly from the built-in touchscreen.
-
-**Current release: [Beta 0.21](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.21)** · December 15, 2026 · [MIT License](LICENSE)
-
-**[Download](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.20) · [Installation](#installation) · [Features](#features) · [Screenshots](#screenshots) · [Build from source](#build-from-source) · [Community](#community)**
+**Current revision: Beta 0.21-R11** · experimental · [MIT License](LICENSE)
 
 <p align="center">
-  <img src="docs/images/home-drying.png" width="480" alt="Home screen during a humidity-controlled PETG-CF drying cycle">
+  <img src="docs/images/home-drying.png" width="400" alt="Home screen during a humidity-controlled drying cycle">
+  <img src="docs/images/wifi-module-page.jpg" width="250" alt="Wi-Fi module page on a real dryer">
 </p>
 
-## Beta 0.21 source changes
+> [!WARNING]
+> This is unofficial, experimental firmware. It runs on a real dryer, but heating, faults, recovery and long cycles are not yet qualified. Stay near the dryer during cycles and keep a copy of the factory firmware. Unplug the dryer before you open it.
 
-- **Two optional experiments** add non-stop drying and continuous spool speeds up to 200% ([#2](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/2)). Both are off by default. See [Experimental features](#experimental-features) for setup and limitations.
-- **Fault alerts wake the touchscreen**, even with sound muted. The screen stays on while a fault is active, including when you open the error log from the alert. Once you clear the alert and any pending storage error is resolved, the full screen timeout starts again.
-- **P03 thermostat monitoring** retains the heater's warm-up and peak temperature across brief interruptions and automatic lid resumes ([#3](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/3)).
-- **Chamber sensor recovery** checks sensor status again after failed reads, failed measurement commands and invalid samples. The firmware repeats setup when needed ([#4](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/4)).
+## What this fork adds
 
-## What's new in Beta 0.20
-
-- **Up to 96 hours of drying** — quick presets for 8, 24, 48, 72 and 96 hours, adjustable in 30-minute increments.
-- **Extended humidity-controlled drying** — longer maximum durations and hold times, including custom profiles.
-- **Experimental precision thermostat** — tapers heater output near the target temperature using both temperature sensors. Disabled by default.
-- **Improved power-loss recovery** — fixes checkpoint handling during continuous spool rotation and preserves compatibility with older time records ([#2](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/2), [#8](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/8)).
-
-[Full release notes and downloads](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.20) · [All releases](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases)
-
-## Features
-
-| Feature | Description |
+| Feature | What it does |
 | --- | --- |
-| Timed drying | Set a drying duration from 30 minutes to 96 hours. |
-| Humidity-controlled drying | Set a humidity target, hold time and maximum duration. |
-| Custom filament profiles | Save and reuse your own drying programs. |
-| Live drying graphs | Monitor chamber temperature, heater temperature and relative humidity. |
-| Power-loss recovery | Resume a saved drying cycle after a restart. |
-| Start on power-on | Select a startup program or continue the last program; disabled by default. |
-| Spool rotation | Off, continuous or interval rotation, with adjustable speed in continuous mode. |
-| Fan control | Manually adjust fan speed. |
-| Touchscreen settings | Configure lid detection, sounds and screen timeout. |
-| Diagnostics | Live sensor readings, component tests and a persistent error log. |
-| Experimental UART | Stream temperature, humidity and dryer status to an external serial terminal. |
+| Home Assistant control | Start, pause, resume and stop. Set temperature, time, humidity target, profile, rotation, fan and every other display setting |
+| Thermostat card | A Home Assistant climate entity that shows the dryer's real state |
+| Dryer updates over Wi-Fi | Install a new dryer firmware from Home Assistant in about 8 minutes. microSD is needed only once |
+| Changes during a cycle | Change the target temperature and the duration without stopping |
+| Fixed fan speed | Choose 50–100% for the drying fan, or keep the automatic speed |
+| Vents at intervals | Keep the vents closed and open them 6 minutes every 30, to keep more heat inside |
+| Print maintenance | Keep the filament warm while it feeds a printer, until you stop it |
+| Smart storage | Start a short warm-up by itself when the chamber humidity rises |
+| Wi-Fi status | An icon and a page on the display show the network, address, signal and Home Assistant link |
+| Temperatures up to 100 °C | A higher limit, with a warning. Keep 90 °C or less: see [Temperature](#temperature) |
 
-<details>
-<summary><strong>How drying modes, profiles and recovery work</strong></summary>
+Everything from the original firmware stays: timed and humidity drying up to 96 hours, custom profiles, live graphs, power-loss recovery, spool rotation, diagnostics and the error log. See the [original project](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware) for those.
 
-### Humidity-controlled drying
+## How it works
 
-Set a target relative humidity, maximum duration and **Time near goal**. For example, a target of 20% RH with a two-hour hold ends drying after two continuous hours at 22% RH or lower.
+```
+Home Assistant  ⇄  Wi-Fi  ⇄  D1 Mini (ESPHome)  ⇄  serial wires  ⇄  dryer board (GD32)
+```
 
-A reading above that range, an interruption or a restart resets the hold timer. **No early stop** runs until the maximum duration. Existing profiles retain their humidity targets and maximum durations after an upgrade; set **Time near goal** to enable early stopping.
+The dryer board still runs the cycle and every safety check: heater, sensors, fan, vents, lid and faults. The D1 Mini only passes messages. If Wi-Fi or Home Assistant goes down, a running cycle goes on, and nothing starts by itself when they come back. No cloud and no MQTT are needed.
 
-With lid detection enabled, opening the lid pauses drying and closing it resumes the remaining time.
+The D1 Mini takes power and data from the dryer's 6-pin debug header. Four short wires are enough.
 
-### Profiles and cycle editing
+| Wiring | On the board |
+| --- | --- |
+| ![D1 Mini with its wires](docs/images/d1-mini-connections.jpg) | ![Wires on the 6-pin header](docs/images/d1-mini-header.jpg) |
+| **Double-sided tape on the back** | **Mounted inside the dryer** |
+| ![Tape on the back of the D1 Mini](docs/images/d1-mini-tape.jpg) | ![D1 Mini fixed inside the dryer](docs/images/d1-mini-mounted.jpg) |
 
-Temperature and time changes are saved automatically. To save a named program, go to **Filament → My profiles → Save current as preset**.
-
-Pause an active cycle to edit its options, including the manual fan. Changing the total duration accounts for the time already spent drying.
-
-### Startup and recovery
-
-**Settings → Start on power-on** offers a startup preset or **Continue last program**. The latter resumes an interrupted cycle or repeats the last run. Automatic startup is off by default, requires a closed lid and valid sensor readings, and shows a ten-second countdown with a Cancel button. A manually paused or fault-paused cycle requires a manual start.
-
-### Graphs and rotation
-
-The latest graph is accessible on the finish screen and under **Home → Graph**. Pausing and resuming preserves measurements; starting a fresh cycle or powering off clears the graph stored in RAM.
-
-**Options → Spool rotation** offers continuous rotation at 50%, 75% or 100% speed by default, or interval rotation with one to five one-minute runs per ten minutes. A secure-filament reminder is also available.
-
-</details>
-
-### Experimental features
-
-Open **Settings → Experimental** and scroll down. The following two switches are new in Beta 0.21.
-
-- **Spool speed up to 200%** unlocks 125%, 150%, 175% and 200% under **Options → Spool rotation → Continuous**. Pause an active cycle before changing speed. The dryer remembers the selection. Switching the experiment off brings higher speeds back to 100%. Interval rotation and diagnostics keep their normal speed.
-- **Non-stop drying** applies to one manually started run. Enable it before starting, then confirm **Start non-stop drying?** on the touchscreen. It ignores the profile's time and humidity stop conditions for this run. Home shows elapsed drying time in hours and minutes. Pausing freezes the clock. Stop or restart clears the mode and preserves the profile. An interrupted non-stop run blocks automatic startup and requires a fresh manual start. It does not replace the last timed or humidity program.
-
-Supervise these experiments. Long runs and higher speeds with a loaded spool have not been verified on a physical dryer.
-
-<details>
-<summary><strong>Other experiments</strong></summary>
-
-- **Precision thermostat:** uses both heater and chamber temperature measurements and reduces heating pulses near the setpoint. At 55°C, the intended band is 53–57°C after warm-up; this has not yet been validated on physical hardware.
-- **UART telemetry:** see the [UART documentation](docs/uart-experiment.md) for wiring, serial settings and telemetry fields.
-- **Extended temperature settings:** experimental temperature limits differ from the factory settings and have not been fully validated. Use the standard temperature limit for normal operation.
-
-Experimental features are not a substitute for hardware safety protections.
-
-</details>
+![Wiring diagram](docs/images/d1-mini-wiring-en.svg)
 
 ## Screenshots
 
+Touchscreen pages of R11, generated by the firmware's own preview test with example readings.
+
 <p align="center">
-  <img src="docs/images/profile.png" width="320" alt="Custom filament profiles">
-  <img src="docs/images/humidity-drying.png" width="320" alt="Humidity-controlled drying settings">
+  <img src="docs/images/home.png" width="300" alt="Home screen, idle">
+  <img src="docs/images/options.png" width="300" alt="Options with print maintenance and smart storage">
+  <img src="docs/images/home-maintenance.png" width="300" alt="Home screen during print maintenance">
   <br>
-  <img src="docs/images/drying-graph.png" width="320" alt="Temperature and humidity graph">
-  <img src="docs/images/diagnostics.png" width="320" alt="Live diagnostics and component tests">
+  <img src="docs/images/print-maintenance.png" width="300" alt="Start print maintenance">
+  <img src="docs/images/smart-storage.png" width="300" alt="Smart storage humidity level">
+  <img src="docs/images/wifi-module.png" width="300" alt="Wi-Fi module page">
   <br>
-  <sub>Beta 0.19 touchscreen previews with example readings.</sub>
+  <img src="docs/images/manual-fan.png" width="300" alt="Fan speed for drying">
+  <img src="docs/images/experimental-vents.png" width="300" alt="Experimental settings with vents at intervals">
+  <img src="docs/images/temperature-unlock.png" width="300" alt="High temperature warning">
+  <br>
+  <img src="docs/images/humidity-drying.png" width="300" alt="Humidity-controlled drying settings">
+  <img src="docs/images/drying-graph.png" width="300" alt="Temperature and humidity graph">
+  <img src="docs/images/about.png" width="300" alt="About page with both authors">
 </p>
 
-[Browse all screenshots](docs/images/)
+[All screenshots](docs/images/)
 
-> [!CAUTION]
-> **Experimental maximum temperature override:** Increasing the maximum drying temperature beyond the factory limit may cause overheating, permanent hardware damage or render the dryer unusable (brick it). The internal bimetal thermal protection may temporarily cut power if it trips: on one dryer set to 100 °C it appeared to open at a heater reading of about 95 °C and close again at about 77 °C, over and over, so 95 and 100 °C were not usable. Do not rely on this protection to prevent damage. This feature is not fully validated; keep the factory temperature limit for normal operation.
+## Results on a real dryer
 
-## Installation
+First trials from 17 December 2026, with a D1 Mini V4. They are short trials: they do not prove the dryer can run unattended.
 
-### Compatibility
-
-| Component | Requirement |
+| Test | Result |
 | --- | --- |
-| Dryer | ELEGOO H1 HT |
-| Mainboard | SPA001-MB V1.2 |
-| Microcontroller | GD32F303VET6 |
-| Factory firmware preparation | ELEGOO v1.2.5 |
-| Update media | FAT32-formatted microSD card |
+| First installation from microSD | Works with a 32 GB card; a 2 GB card was ignored |
+| Data in Home Assistant | Temperatures, humidity, fan, lid and vents all arrive |
+| Start from Home Assistant | Works |
+| Dryer update over Wi-Fi | R7 to R8 in 8 minutes 20 seconds, settings kept. Later updates up to R10 also worked |
+| Power from the dryer's 3.3 V | No D1 Mini restart in about 30 minutes, also with the heater on |
+| 100 °C target | Not reached: the heater's own thermostat seems to cut at about 95 °C |
+| 90 °C target, fan at 100% | 45 minutes without errors; chamber about 67 °C, humidity 9.8% |
+| Vents at intervals, same settings | 76 minutes without errors; chamber 68.0 °C on average, against 67.4 °C |
 
-> [!WARNING]
-> This is unofficial beta firmware. Physical validation of heating, fault handling, recovery and long-duration operation is ongoing. Unplug the dryer before opening its bottom cover, supervise test cycles, and keep a copy of the factory firmware.
+Still to test: 30 minutes idle, long print maintenance, smart storage, long cycles. The full list is in the [installation guide](docs/installation.md#first-trial-on-a-real-dryer).
 
-### 1. Prepare the dryer
+### Temperature
 
-1. Download the [official ELEGOO v1.2.5 firmware ZIP](https://wiki.elegoo.com/h1-ht/h1_ht_dryer_mcu_elegoo_spa001__v1.2.5.zip).
-2. Prepare a FAT32 microSD card using the files from the ZIP and follow the [official firmware update guide](https://wiki.elegoo.com/en/filament-dryer/h1-ht/firmware-update-guide).
-3. Confirm **Settings → About** shows v1.2.5 before installing custom firmware for the first time.
+The target temperature controls the **heater**, not the air around the spool. The chamber sensor reads much lower: about 67 °C with a 90 °C target and the fan at 100%.
 
-### 2. Install the custom firmware
+That sensor sits in the air duct under the spool tray, next to the fan intake and before the heater, so it probably reads air that is coming back from the chamber. The air that reaches the spool may be warmer. A measurement with a probe beside the spool is planned. Until then, use the chamber reading to compare settings, not as the spool's temperature.
 
-1. Download **ELEGOO_H1_HT_Beta_0.20.zip** from the [Beta 0.20 release](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases/tag/Beta-0.20).
-2. Extract `ELEGOO_DryerBox.bin` to the root of an empty FAT32 microSD card. No other file is required for the custom update.
-3. Follow the same [ELEGOO update procedure](https://wiki.elegoo.com/en/filament-dryer/h1-ht/firmware-update-guide).
-4. After restarting, verify **Settings → About → Beta 0.20**.
+At about 95 °C the heater's thermostat opens and the heat stops, so targets above 90 °C bring nothing.
 
-Prefer to compile it yourself? See [Build from source](#build-from-source).
+## Install
 
-<details>
-<summary><strong>Return to factory firmware</strong></summary>
+The full step-by-step guide, with photos and checks, is in **[docs/installation.md](docs/installation.md)**. In short:
 
-Download the [official v1.2.5 firmware ZIP](https://wiki.elegoo.com/h1-ht/h1_ht_dryer_mcu_elegoo_spa001__v1.2.5.zip), prepare a microSD card with the files from that ZIP, and follow [ELEGOO's firmware update guide](https://wiki.elegoo.com/en/filament-dryer/h1-ht/firmware-update-guide).
+1. Put the dryer on factory firmware v1.2.5, then install this firmware **once from microSD**. The factory firmware cannot receive updates over Wi-Fi.
+2. Install ESPHome on a D1 Mini with [esphome/elegoo-h1-ht-d1-mini.yaml](esphome/elegoo-h1-ht-d1-mini.yaml). It loads everything else from this repository.
+3. With the dryer unplugged, wire the D1 Mini to the 6-pin header and fix it inside.
+4. On the display, turn on **Settings > Experimental > UART** and check **Allow remote start**.
+5. Add the device in Home Assistant. From now on you update the dryer from there.
 
-</details>
+Supported hardware: ELEGOO H1 HT with mainboard SPA001-MB V1.2 (GD32F303VET6). An ESP32-C3 also works, with [esphome/elegoo-h1-ht.yaml](esphome/elegoo-h1-ht.yaml).
+
+**Get the firmware:** no prebuilt package is published for this fork yet. Build it as described below. Do not install the original project's releases: they do not have the remote control.
+
+## Update
+
+1. In ESPHome, install the D1 Mini again: the dryer firmware travels inside it.
+2. With the dryer idle and cool, press **Install** on **Dryer firmware** in Home Assistant.
+3. Wait for "Dryer firmware updated".
+
+Nothing installs by itself, and no cycle starts after an update. If an update fails, the installed firmware stays untouched; if a new version does not start, microSD brings the dryer back. Details: [remote firmware update](docs/remote-firmware-update.md).
 
 ## Build from source
 
-The firmware is written in C++17 and uses LVGL 8.3.11.
-
-On Linux or WSL, install Git, GNU Make, GNU binutils, Python 3 and a C++17 compiler. Device builds additionally require the `arm-none-eabi` GCC toolchain and newlib with `libc_nano`.
-
-Run from the repository root:
+The firmware is C++17 with LVGL 8.3.11. On Linux or WSL you need Git, GNU Make, binutils, Python 3, a C++17 compiler, and the `arm-none-eabi` GCC toolchain with newlib (`libc_nano`).
 
 ```sh
 git clone --depth 1 --branch v8.3.11 https://github.com/lvgl/lvgl.git lvgl
 cd firmware
-make test
-make preview
-make package
+make test package
 ```
 
-| Command | Purpose |
+| Command | Result |
 | --- | --- |
-| `make test` | Run host cycle and journal tests. |
-| `make preview` | Run the LVGL interface on the host and generate PPM screenshots. |
-| `make package` | Build and package the microSD firmware update. |
-| `make release` | Also place the update image in the ESPHome component. |
+| `make test` | Host tests of the cycle, settings, commands and updater |
+| `make preview` | Runs the touchscreen on the host and saves every page as an image |
+| `make package` | `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R11.zip`, the microSD package |
+| `make release` | Also puts the update image in the ESPHome component |
 
-The build produces `firmware/build/ELEGOO_H1_HT_Beta_0.21_Remote-R6.zip`.
-
-<details>
-<summary><strong>Advanced build options and hardware compatibility</strong></summary>
-
-Set `LVGL_DIR` if LVGL is installed elsewhere, or `NEWLIB_SYSROOT` if newlib is installed in a separate sysroot.
-
-Standard builds detect the touchscreen controller at startup. For a known 7-bit I²C address, use:
-
-```sh
-make package TOUCH_I2C_ADDRESS=0x15
-```
-
-Supported addresses: `0x15`, `0x38`, `0x5a` and `0x5d`. Fixed-address packages are written to `build/touch-<address>/`.
-
-The LCD driver reads the panel ID at startup and supports ST7796, ILI9488 and the factory initialization sequence for ID `0x00FF`. Unknown IDs fall back to ST7796.
-
-Since Beta 0.19, the touchscreen and chamber sensor use GPIO-driven I²C following a report of an unresponsive touchscreen in Beta 0.18. The driver recovers a stuck bus and reports failed transactions if a STOP condition cannot be completed.
-
-</details>
-
-## Testing and development status
-
-| Verification | Beta 0.21 status |
-| --- | --- |
-| ARM build and package checks | Passed |
-| Host cycle and journal tests | Passed |
-| LVGL touchscreen tests | Passed |
-| Cortex-M4 register emulation | Passed |
-| On-device fault handling and backlight tests | Pending |
-| Physical spool tests above 100% | Pending |
-| Physical long-duration test | Pending |
-| Physical thermostat accuracy measurements | Pending |
-
-Automated tests cover simulated 96-hour drying, 30-second recovery checkpoints, long humidity holds, legacy time records and motor stop/restart around flash erase operations. Non-stop tests span 51 simulated days, including millisecond clock rollover. The emulator checks motor pulse timing up to 200%. These tests do not establish physical safety or temperature accuracy.
-
-<details>
-<summary><strong>Run hardware emulation tests</strong></summary>
-
-With Unicorn 2.1.4 installed, run from `firmware/`:
-
-```sh
-python3 hardware_test.py build/h1ht-beta-0.21.bin
-```
-
-For fixed-address builds, pass the corresponding binary and the same address using `--touch-i2c-address`.
-
-</details>
+With Unicorn 2.1.4 installed, `python3 hardware_test.py build/h1ht-beta-0.21.bin` runs the firmware in an emulated GD32, and `python3 ../esphome/gateway_test.py build/h1ht-beta-0.21.bin` drives it from the real ESPHome configuration. Software tests do not prove physical safety.
 
 ## Documentation
 
-- [Release notes and downloads](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/releases)
-- [Touchscreen screenshots](docs/images/)
-- [UART telemetry documentation](docs/uart-experiment.md)
-- [Beta 0.18 notes and checksum](docs/beta-0.18.md) · [Archived Beta 0.18 ZIP](downloads/ELEGOO_H1_HT_Beta_0.18.zip) (unstable)
-- [Beta 0.17 notes](docs/beta-0.17.md)
+| Topic | English | Italiano |
+| --- | --- | --- |
+| Installation, wiring and first trials | [installation.md](docs/installation.md) | [installation.it.md](docs/installation.it.md) |
+| Home Assistant entities and functions | [home-assistant.md](docs/home-assistant.md) | [home-assistant.it.md](docs/home-assistant.it.md) |
+| Dryer firmware update over Wi-Fi | [remote-firmware-update.md](docs/remote-firmware-update.md) | [remote-firmware-update.it.md](docs/remote-firmware-update.it.md) |
+| ESPHome setup and serial protocol | [esphome/README.md](esphome/README.md) | [esphome/README.it.md](esphome/README.it.md) |
+| Roadmap | [ROADMAP.md](docs/ROADMAP.md) | [ROADMAP.it.md](docs/ROADMAP.it.md) |
+| Home Assistant dashboard section | [home-assistant-card.yaml](docs/home-assistant-card.yaml) (Italian labels) | |
 
-## Community
+Documents from the original project, in English: [hardware](docs/HARDWARE.md), [feature specifications](docs/FEATURES_SPECS.md), [UART telemetry](docs/uart-experiment.md), [drying research](docs/drying-research/README.md), [Beta 0.18](docs/beta-0.18.md) and [Beta 0.17](docs/beta-0.17.md) notes.
 
-If you find this firmware useful, consider **starring the repository**. To receive release notifications, select **Watch → Custom → Releases**.
+## Credits and license
 
-- [Request a feature](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues/new?title=Feature%20request%3A%20)
-- [Report a bug or share feedback](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues) — include the firmware version, steps to reproduce and any relevant photos or error codes.
-- [Contribute via pull requests](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/pulls) — firmware, UI, tests and documentation improvements are welcome. For larger changes, open an issue first.
+- **Original firmware:** [Lukas Hilverda](https://github.com/lukashilverda), [elegoo-h1-ht-custom-firmware](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware). Bugs in the base firmware go to [its issue tracker](https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware/issues).
+- **Remote control fork:** [MzTechnology97](https://github.com/MzTechnology97).
 
-## License
-
-The project source is released under the [MIT License](LICENSE). This is an independent community project and is not official ELEGOO firmware.
+Both names are on the dryer's **Settings > About** page. The source is released under the [MIT License](LICENSE). This is an independent community project, not official ELEGOO firmware.

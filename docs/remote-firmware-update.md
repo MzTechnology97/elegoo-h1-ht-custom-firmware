@@ -1,10 +1,12 @@
-# GD32 firmware update over Wi-Fi (R6)
+# Dryer firmware update over Wi-Fi
 
-Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. The first update on a real dryer, R7 to R8 on 2026-12-17, took 8 minutes 20 seconds and kept the settings. Power loss and damaged transfers are tested only in the emulator.
+**English** · [Italiano](remote-firmware-update.it.md)
+
+Since R6 the ESP updates the dryer firmware through the UART wiring it already uses. No SWD, NRST or other extra wires are needed, and a one-way UART isolator works. The first update on a real dryer, R7 to R8 on 2026-12-17, took 8 minutes 20 seconds and kept the settings; R9 and R10 followed the same way. Power loss and damaged transfers are tested only in the emulator.
 
 ## Use
 
-Step-by-step checklist in Italian: [procedura-flash-remoto.md](procedura-flash-remoto.md).
+Step-by-step guide with photos: [installation.md](installation.md).
 
 1. Install the R6 or later package once from microSD. Older firmware cannot receive updates over UART, and the microSD package remains the recovery route.
 2. Install the ESPHome firmware that contains the update component. See [ESPHome setup](../esphome/README.md).
@@ -35,7 +37,7 @@ The raw application does not fit twice in flash, so there is no automatic return
 
 ### Image
 
-`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R6 = 6. Raise it in `firmware/version.hpp` for every release.
+`make release` writes `esphome/components/h1ht_updater/firmware.ota`: ten little-endian 32-bit words (magic with board and format, packed bytes, packed CRC, image bytes, image CRC, build, header CRC, commit, started, done), then one LZ4 block. The last three words are `0xFFFFFFFF` in the file; the dryer programs them. The build number is the release number, R11 = 11. Raise it in `firmware/version.hpp` for every release.
 
 ### Protocol
 
@@ -64,10 +66,11 @@ Passed in software:
 - Dryer side: refusal without permission, with a hot heater, or with a wrong size; abandoned session; STOP; damaged, repeated and early blocks; complete transfer and installation.
 - The real ESPHome component against the emulated dryer firmware, including lost replies, up to the new build reported in telemetry.
 
-Still required on hardware, first with the heater disconnected:
+Done on a real dryer: the first microSD installation, start through the boot block, and complete updates under real Wi-Fi load with the D1 Mini software UART (R7 to R10), with settings kept.
 
-- [ ] First microSD installation of R6, start through the boot block, and the stock loader still working.
-- [ ] Complete update under real Wi-Fi load, with the D1 Mini software UART.
+Still required on hardware:
+
+- [ ] The stock microSD loader still working after a Wi-Fi update.
 - [ ] Power cuts during transfer and during installation.
 - [ ] Heater, fan and motor outputs while the boot block runs.
-- [ ] Settings kept after an update; recovery from microSD.
+- [ ] Recovery from microSD after a Wi-Fi update.

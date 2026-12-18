@@ -1,0 +1,146 @@
+# Integrazione con Home Assistant
+
+[English](home-assistant.md) · **Italiano**
+
+Revisione R11, sperimentale. Installazione e cablaggio: [installation.it.md](installation.it.md). Protocollo seriale: [configurazione ESPHome](../esphome/README.it.md). Aggiornamenti dell'asciugatore: [aggiornamento remoto](remote-firmware-update.it.md).
+
+## Come funziona
+
+La scheda dell'asciugatore (GD32) gestisce il ciclo di asciugatura, il riscaldatore, la ventola, le prese d'aria, la rotazione, il watchdog e tutti i controlli di sicurezza. ESPHome sul D1 Mini è un gateway locale con API nativa cifrata; Home Assistant mostra lo stato reale e invia richieste che l'asciugatore verifica prima di accettarle. Non servono MQTT né cloud. Se l'ESP o Home Assistant si spengono, un ciclo in corso continua.
+
+Configurazione in breve (i passaggi completi sono nella [guida all'installazione](installation.it.md)):
+
+1. Installa questo firmware sull'asciugatore e attiva **Settings > Experimental > UART**.
+2. Copia **un solo** file di scheda, [elegoo-h1-ht-d1-mini.yaml](../esphome/elegoo-h1-ht-d1-mini.yaml) oppure [elegoo-h1-ht.yaml](../esphome/elegoo-h1-ht.yaml) (ESP32-C3), nella cartella di ESPHome (spesso `/config/esphome`). Il resto lo scarica da GitHub.
+3. Nel tuo `secrets.yaml` privato imposta `wifi_ssid`, `wifi_password`, `dryer_api_key` (una chiave base64 univoca da 32 byte) e `dryer_ota_password`.
+4. Convalida, compila e installa con ESPHome Device Builder, poi aggiungi il dispositivo in **Settings > Devices & services**.
+5. Prima di inviare comandi, controlla **Dryer UART online**, la versione del protocollo, le temperature e l'umidità.
+
+Non esporre su Internet l'API nativa, l'OTA o i servizi di debug.
+
+## Entità
+
+I nomi sono quelli visualizzati nel YAML. Gli ID delle entità dipendono dal nome del dispositivo e dalla cronologia: verificali sul tuo sistema.
+
+| Gruppo | Entità |
+| --- | --- |
+| Temperatura e umidità | Chamber temperature, Heater temperature, Chamber humidity, Dew point, Absolute humidity |
+| Ciclo | Dryer phase, Dryer mode, Remaining time, Time at target, Fault code, Last command result |
+| Hardware in tempo reale | Fan speed, Fan duty, Heater active, Lid open, Exhaust closed, Inlet closed, Exhaust fault, Inlet fault |
+| Connessione e permessi | Dryer UART online, Remote start ready, Local remote start permission, Dryer protocol version, WiFi RSSI, ESP uptime |
+| Pulsanti | Start drying, Start print maintenance, Pause drying, Resume drying, Stop drying, Reinstall dryer firmware |
+| Interruttori | Non-stop drying, Precision thermostat, Vents at intervals, Spool rotation enabled, Display economy |
+| Selettori | Filament profile, Spool rotation |
+| Programma | Target temperature (45–100 °C, a passi di 5 °C), Drying duration (30–5760 min, a passi di 30 min), Humidity target (0 = a tempo, fino a 99%), Humidity hold (a passi di 30 min), Profile index, Smart storage humidity (0 = spento, 5–60%) |
+| Hardware | Manual fan duty (0–100%), Rotation speed (50–200%, a passi di 25%), Rotation runs per interval (1–5) |
+| Energia | Nominal heater power for estimate (0 = spento), Estimated heater power, Estimated heater energy |
+| Firmware | Dryer firmware (update), Dryer firmware status |
+| Diagnostica UART | ESP invalid telemetry frames, Dryer invalid command frames, Dryer dropped commands, Dryer UART overflow, Dryer UART TX abort |
+
+Ogni valore viene riletto dall'asciugatore, mai dato per scontato. Un comando andato in timeout ha un esito sconosciuto: guarda lo stato reale. Non c'è nessun nuovo tentativo automatico.
+
+## Scheda termostato
+
+L'entità climate **Dryer** mostra e controlla il termostato dell'asciugatore. ESPHome non regola il calore, e la scheda cambia solo quando la telemetria mostra ciò che l'asciugatore ha accettato.
+
+| Scheda | Asciugatore |
+| --- | --- |
+| Temperatura e umidità attuali | Letture della camera; sconosciute mentre l'asciugatore è offline |
+| Target, 45–100 °C a passi di 5 °C | Temperatura del **riscaldatore**, vedi sotto. Funziona da fermo, in pausa e durante un ciclo; durante il Print maintenance (mantenimento stampa) cambia la temperatura di mantenimento. Non avvia mai il calore |
+| Heat | Avvia il programma, oppure riprende una pausa o un ciclo interrotto. Richiede Allow remote start e i soliti controlli |
+| Off | Ferma il ciclo |
+| Heating / Idle / Off | Riscaldatore acceso / ciclo aperto con riscaldatore spento, compresa una pausa / nessun ciclo |
+
+Una sola chiamata `climate.set_temperature` con `hvac_mode: heat` cambia soltanto la temperatura. Per avviare, chiama `climate.set_hvac_mode` separatamente. Da offline la scheda mantiene l'ultima modalità, quindi mostra anche **Dryer UART online**. **Last command result** indica il motivo di un rifiuto.
+
+**Sulla temperatura:** il target è la temperatura del riscaldatore. Il sensore della camera legge molto meno: circa 63 °C con target 85 °C e circa 67 °C con 90 °C e ventola al 100%. Il sensore si trova nel condotto dell'aria sotto il vassoio della bobina, prima del riscaldatore, quindi l'aria sulla bobina potrebbe essere più calda di quanto indichi; è prevista una misura con sonda. Un filamento che richiede aria a 80 °C, come il PA6-CF, potrebbe asciugarsi più lentamente di quanto dica la sua scheda tecnica.
+
+## Funzioni
+
+**Nessun limite da remoto (R7).** Home Assistant può fare tutto ciò che fa il display: temperature fino a 100 °C, asciugatura non-stop, precision thermostat, velocità della bobina fino al 200%. Un target remoto sopra 85 °C attiva da solo l'impostazione ad alta temperatura dell'asciugatore. Da R8 resta attiva, anche dopo un'interruzione di corrente, finché non reimposti 85 °C dal display. Tieni i target a 90 °C o meno: a circa 95 °C interviene il termostato proprio del riscaldatore.
+
+**Modifiche durante un ciclo (R8).** Target temperature e Drying duration funzionano anche durante l'asciugatura, da qui e dal display. La durata è il totale, quindi il tempo già trascorso conta: una durata più breve di quello già fatto termina il ciclo. Una nuova temperatura mantiene il tempo rimasto e fa ripartire Time at target. Le altre impostazioni del programma richiedono ancora una pausa.
+
+**Velocità fissa della ventola (R9).** Durante un ciclo, Manual fan duty imposta la ventola di asciugatura: 50–100%, oppure 0 per l'automatico 80–90%. L'asciugatore conserva quella velocità per i cicli successivi, anche dopo un riavvio. Quando nessun ciclo è in corso, lo stesso controllo è la ventola manuale, quindi mostra 0 anche se è memorizzata una velocità di asciugatura. Meno del 50% viene rifiutato perché lascia troppa poca aria sopra il riscaldatore.
+
+**Prese d'aria a intervalli (R10).** Normalmente entrambe le prese d'aria restano aperte quando il riscaldatore è caldo, così l'aria calda continua a uscire. Con questo interruttore attivo si aprono per 6 minuti ogni 30 durante l'asciugatura. Nella prima prova (90 °C, ventola al 100%) la camera ha avuto una media di 68,0 °C contro 67,4 °C con le prese d'aria aperte. L'effetto sull'asciugatura non è ancora misurato: l'umidità esce solo durante le aperture, quindi confronta il peso della bobina. Funziona durante un ciclo e viene salvato. Print maintenance e smart storage lo ignorano. Lo stesso interruttore è in **Settings > Experimental** sul display; è spento per impostazione predefinita.
+
+**Cosa i comandi remoti non possono scavalcare:** coperchio aperto, sensori non validi, sovratemperatura, errori delle prese d'aria, un autotest, l'impostazione Allow remote start e un errore non confermato. Gli errori si confermano solo dal display.
+
+### Print maintenance (mantenimento stampa)
+
+Tiene caldo il filamento mentre alimenta una stampante, finché non lo fermi. La rotazione si spegne. Avvialo da **Options** sul display, da **Start print maintenance**, oppure con l'azione `start_print_maintenance` e una temperatura (0 = in base al materiale). Non riparte dopo un'interruzione di corrente. Un normale avvio dell'asciugatura lo sostituisce.
+
+| Materiale | Mantenimento |
+| --- | --- |
+| PLA, PVA | 45 °C |
+| PETG, TPU | 50 °C |
+| PP | 55 °C |
+| ABS, ASA, PET | 60 °C |
+| PC, PA, PAHT-CF | 65 °C |
+| Custom e profili salvati | Temperatura di asciugatura − 15 °C, tra 45 e 65 °C |
+
+Sono valori di partenza scelti per questo fork, non dati del produttore. Verifica che il materiale non si ammorbidisca sulla bobina.
+
+<p align="center">
+  <img src="images/print-maintenance.png" width="320" alt="Start print maintenance">
+  <img src="images/home-maintenance.png" width="320" alt="Schermata Home durante il print maintenance">
+</p>
+
+### Smart storage (conservazione intelligente)
+
+**Smart storage humidity** è l'umidità della camera alla quale l'asciugatore parte da solo; 0 lo spegne. Un'esecuzione parte quando il coperchio è chiuso, l'umidità resta pari o sopra il livello per 5 minuti e nessuno tocca il display da 60 secondi. Mantiene la temperatura di mantenimento per 2 ore e termina dopo 4 ore al massimo. Il controllo successivo arriva almeno 2 ore dopo, perché l'aria calda dà letture di umidità basse. Dopo l'accensione attende 10 minuti. STOP termina l'esecuzione corrente e lascia la modalità attiva. Un errore blocca le esecuzioni successive finché non viene confermato.
+
+L'asciugatore fa tutto da solo, senza Wi-Fi né Home Assistant. **Scalda senza sorveglianza**: lascialo spento finché l'asciugatore non ha superato prove supervisionate.
+
+<p align="center">
+  <img src="images/smart-storage.png" width="320" alt="Livello di smart storage">
+  <img src="images/home-storage.png" width="320" alt="Schermata Home con smart storage attivo">
+</p>
+
+### Stato del Wi-Fi sull'asciugatore
+
+L'ESP invia ogni 5 secondi il proprio indirizzo, il segnale, il nome della rete e il collegamento a Home Assistant. Un'icona nella barra sinistra del display lo mostra: verde acqua = collegato a Home Assistant, ambra = segnale debole o niente Home Assistant, rosso = niente Wi-Fi o niente ESP. Toccala, oppure apri **Settings > Wi-Fi module**, per i dettagli.
+
+### Rotazione, ripristino e display economy (R3)
+
+- La rotazione della bobina è spenta con le impostazioni di fabbrica, dopo STOP e dopo una fine normale. L'interruttore **Spool rotation enabled** ripristina l'ultima modalità a intervalli o continua. La rotazione è un'impostazione globale, non fa parte di ogni profilo.
+- Dopo una vera interruzione di corrente, un ciclo a tempo interrotto riprende con il tempo rimasto, anche se l'avvio da fermo è disattivato. Pausa manuale, errori, modalità non-stop e reset software non vengono ripresi. Nessuna riconnessione di rete avvia un ciclo.
+- **Display economy** tiene spenta la retroilluminazione durante l'uso da remoto; un tocco la riaccende per 30 secondi, e gli errori e il coperchio la riaccendono comunque. Commuta solo la retroilluminazione, non l'LCD; non è misurato alcun risparmio di corrente.
+
+## Azione atomica del programma
+
+```yaml
+action: esphome.elegoo_h1_ht_set_drying_program
+data:
+  temperature: 65
+  minutes: 480
+  humidity: 20
+  hold_minutes: 60
+```
+
+Cambia il programma, non lo stato in esecuzione: l'avvio è un comando separato e controllato. Il mantenimento deve essere più breve della durata e richiede un target di umidità maggiore di 0. Controlla il nome esatto dell'azione in **Developer tools**.
+
+## Dashboard e notifiche
+
+[home-assistant-card.yaml](home-assistant-card.yaml) è una sezione di dashboard completa con etichette in italiano: stato, temperatura, umidità, le azioni valide nella fase attuale, programma e cronologia. Richiede il firmware R8 o successivo dell'asciugatore e button-card da HACS; le altre schede sono integrate. Cambia gli ID delle entità con i tuoi.
+
+Automazioni utili: notificare alla fine (Finished), per un fault code maggiore di 0, per la disconnessione UART e per un aggiornamento dell'asciugatore. Usa come trigger i cambiamenti, non gli stati, per evitare ripetizioni. Non avviare mai un ciclo in automatico dopo una riconnessione, un errore o un reset.
+
+L'energia è una stima basata sul tempo di accensione del riscaldatore e sulla potenza che inserisci. Esclude ventola, motore ed elettronica, salta gli intervalli lunghi e si azzera quando l'ESP si riavvia.
+
+## Aggiornamento del firmware dell'asciugatore
+
+Esistono due aggiornamenti:
+
+- **Firmware ESPHome:** normale OTA di ESPHome, compilato in Home Assistant.
+- **Firmware dell'asciugatore:** l'entità Update invia al GD32 l'immagine dell'asciugatore contenuta nel firmware ESPHome. **Dryer firmware status** mostra la fase, il motivo di un rifiuto e il risultato.
+
+Una nuova versione per l'asciugatore richiede quindi prima un aggiornamento di ESPHome. L'installazione è sempre manuale e dura circa 8 minuti. Durante questo tempo gli altri comandi vengono rifiutati; **Stop drying** annulla il trasferimento. Condizioni e ripristino: [aggiornamento remoto](remote-firmware-update.it.md).
+
+## Verifiche ancora aperte
+
+- [ ] 30 minuti a riposo con il D1 Mini alimentato dai 3,3 V dell'asciugatore.
+- [ ] Soglie di print maintenance lungo e smart storage con filamento reale.
+- [ ] Interruzioni di corrente durante un ciclo e durante un aggiornamento.
+- [ ] Una misura della temperatura sul lato bobina.
