@@ -2,11 +2,9 @@
 
 #include "cold_outputs.hpp"
 #include "remote_command.hpp"
+#include "uart_history.hpp"
 
 namespace h1::cold::uart {
-
-inline constexpr unsigned historyCapacity = 8;
-inline constexpr unsigned messageCapacity = 96;
 
 struct Sample {
     int chamberHundredths;
