@@ -105,6 +105,17 @@ These are starting values chosen for this fork, not manufacturer data. Check tha
   <img src="images/home-maintenance.png" width="320" alt="Home screen during print maintenance">
 </p>
 
+### Connected printer
+
+Print maintenance can follow a 3D printer by itself. [home-assistant-printer.yaml](home-assistant-printer.yaml) is a Home Assistant package with two helpers and one automation:
+
+- **Dryer printer** chooses the printer the dryer feeds, or None. Klipper printers through the Moonraker integration and Bambu Lab printers through the Bambu Lab integration work; any printer with a print state sensor can be added.
+- **Automatic maintenance while printing** turns the function on and off.
+
+When the chosen printer starts printing, the dryer starts print maintenance at the temperature of the material: the active external spool on a Bambu Lab printer, otherwise a material name in the file name, such as `part_PETG-CF.gcode`. An unknown material uses the dryer's selected profile. When the print ends, is cancelled or fails, print maintenance stops. The automation never interrupts a drying cycle: if the dryer is busy it only writes a logbook entry.
+
+Copy the file to `/config/packages/`, change the entity IDs of the printers to yours and restart Home Assistant. The [dryer card](#dryer-card) shows both helpers.
+
 ### Smart storage
 
 **Smart storage level** is the chamber humidity at which the dryer starts by itself: Off, **By material**, or a fixed 5–60%. A run starts when the lid is closed, humidity stays at or above the level for 5 minutes and nobody has touched the display for 60 seconds. It holds the maintenance temperature for 2 hours, or the material's time, and ends at most 2 hours later. The next check comes at least 2 hours later, because warm air reads low humidity. After power-on it waits 10 minutes. STOP ends the current run and leaves the mode on. A fault blocks further runs until it is acknowledged.
@@ -156,9 +167,36 @@ data:
 
 It changes the program, not the running state: start is a separate guarded command. The hold must be shorter than the duration and needs a humidity target above 0. Check the exact action name in **Developer tools**.
 
-## Dashboard and notifications
+## Dryer card
 
-[home-assistant-card.yaml](home-assistant-card.yaml) is a complete dashboard section with Italian labels: status, temperature, humidity, the actions valid in the current phase, program and history. It needs dryer firmware R8 or later and button-card from HACS; the other cards are built in. Change the entity IDs to yours.
+A dashboard card made for this dryer: status, time left, temperature and humidity, the buttons valid in the current phase, mode, connected printer, program and the dryer update. It is one file, [dist/elegoo-h1-ht-card.js](../dist/elegoo-h1-ht-card.js), with no other cards needed. Labels follow the Home Assistant language: Italian or English.
+
+<p align="center">
+  <img src="images/ha-card.png" width="380" alt="Dryer card in Home Assistant, dark theme">
+  <img src="images/ha-card-light.png" width="380" alt="Dryer card in Home Assistant, light theme">
+</p>
+
+**Install with HACS:** HACS > three dots > **Custom repositories**, add `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` with type **Dashboard**, then download **Elegoo H1 HT dryer card** and reload the page. Without HACS, copy the file to `/config/www/` and add `/local/elegoo-h1-ht-card.js` as a JavaScript module under **Settings > Dashboards > Resources**.
+
+Then add a card, or paste [home-assistant-card.yaml](home-assistant-card.yaml):
+
+```yaml
+type: custom:elegoo-h1-ht-card
+printer: input_select.dryer_printer
+auto_maintenance: input_boolean.dryer_auto_maintenance
+```
+
+| Option | Default | Use |
+| --- | --- | --- |
+| `prefix` | `elegoo_h1_ht` | Start of the entity IDs of the ESPHome device |
+| `climate` | `climate.<prefix>_dryer` | The Dryer entity, if Home Assistant gave it another ID (for example after assigning an area) |
+| `printer`, `auto_maintenance` | none | The two helpers of the [connected printer](#connected-printer); without them the rows are hidden |
+| `name` | Elegoo H1 HT | Title |
+| `controls` | `true` | `false` shows the status only |
+
+The card sends the same commands as the Dryer entity, so the dryer's own protections apply. Program rows appear only while the dryer is idle or paused. **Install** asks for a confirmation first. Tap the top part for the Dryer entity's details.
+
+## Notifications
 
 Useful automations: notify on Finished, on a fault code above 0, on UART disconnect and on a dryer update. Trigger on changes, not on states, to avoid repeats. Never start a cycle automatically after a reconnect, a fault or a reset.
 

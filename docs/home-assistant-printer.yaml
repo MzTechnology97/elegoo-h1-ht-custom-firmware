@@ -1,0 +1,154 @@
+# Connected printer: print maintenance follows a 3D printer. Home Assistant package, see
+# docs/home-assistant.md#connected-printer. Save it as /config/packages/elegoo_h1_ht_printer.yaml with
+#   homeassistant:
+#     packages: !include_dir_named packages
+# in configuration.yaml, change the printers below to yours and restart Home Assistant.
+#
+# When the chosen printer starts printing, the dryer starts print maintenance at the material's temperature.
+# The material comes from the active external spool (Bambu Lab) or from the file name (Klipper). When the
+# print ends, is cancelled or fails, print maintenance stops. A drying cycle is never interrupted.
+
+input_select:
+  dryer_printer:
+    name: Dryer printer
+    icon: mdi:printer-3d
+    # The names must match the keys of "printers" in the automation below.
+    options: [None, Klipper printer, Bambu Lab printer]
+
+input_boolean:
+  dryer_auto_maintenance:
+    name: Automatic maintenance while printing
+    icon: mdi:printer-3d-nozzle-heat
+
+automation:
+  - id: elegoo_h1_ht_follow_printer
+    alias: Dryer follows the printer
+    description: Print maintenance on the Elegoo H1 HT while the printer chosen in "Dryer printer" prints.
+    mode: queued
+    variables:
+      dryer: climate.elegoo_h1_ht_dryer
+      # One entry per printer: print state, file or task name, and for Bambu Lab the external spools
+      # as [material sensor, active binary sensor]. The entity IDs depend on your integrations.
+      printers:
+        Klipper printer:  # Moonraker integration
+          state: sensor.my_klipper_current_print_state
+          file: sensor.my_klipper_filename
+          spools: []
+        Bambu Lab printer:  # Bambu Lab integration (HACS)
+          state: sensor.my_bambu_print_status
+          file: sensor.my_bambu_task_name
+          spools:
+            - [sensor.my_bambu_externalspool_external_spool, binary_sensor.my_bambu_externalspool_active]
+      # Print maintenance temperature by material, as in the dryer's own table. Longer names first:
+      # "PA" would also match "PA-CF".
+      table:
+        - [PETG-CF, 50]
+        - [PLA-CF, 45]
+        - [PET-CF, 60]
+        - [ABS-GF, 60]
+        - [ASA-CF, 60]
+        - [PC-ABS, 60]
+        - [PA6-CF, 65]
+        - [PA12-CF, 65]
+        - [PAHT-CF, 65]
+        - [PPA-CF, 65]
+        - [PA-CF, 65]
+        - [PCTG, 50]
+        - [PETG, 50]
+        - [PET, 60]
+        - [PLA, 45]
+        - [PVA, 45]
+        - [PVB, 45]
+        - [TPU, 50]
+        - [ABS, 60]
+        - [ASA, 60]
+        - [PBT, 60]
+        - [HIPS, 55]
+        - [PP, 55]
+        - [PC, 65]
+        - [PA6, 65]
+        - [PA12, 65]
+        - [PA, 65]
+        - [NYLON, 65]
+      printer: "{{ states('input_select.dryer_printer') }}"
+      chosen: "{{ printers.get(printer) }}"
+    triggers:
+      # List every print state sensor of the printers above.
+      - trigger: state
+        entity_id:
+          - sensor.my_klipper_current_print_state
+          - sensor.my_bambu_print_status
+    conditions:
+      - condition: state
+        entity_id: input_boolean.dryer_auto_maintenance
+        state: "on"
+      - condition: template
+        value_template: "{{ chosen is not none and trigger.entity_id == chosen.state }}"
+    actions:
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ trigger.to_state.state in ['printing', 'running', 'prepare'] and
+                     trigger.from_state.state not in ['printing', 'running', 'prepare', 'paused', 'pause'] }}
+            sequence:
+              - variables:
+                  match: >-
+                    {%- set ns = namespace(t='') -%}
+                    {%- for s in chosen.spools -%}{%- set ty = state_attr(s[0], 'type') -%}
+                    {%- if ns.t == '' and is_state(s[1], 'on') and ty and ty not in ['Empty', 'unknown'] -%}{%- set ns.t = ty -%}{%- endif -%}
+                    {%- endfor -%}
+                    {%- set text = ns.t if ns.t else states(chosen.file) -%}
+                    {%- set m = namespace(name='', t=0) -%}
+                    {%- for row in table -%}
+                    {%- if m.name == '' and text is search('(?<![A-Za-z0-9])' ~ row[0] ~ '(?![A-Za-z0-9])', ignorecase=True) -%}
+                    {%- set m.name = row[0] -%}{%- set m.t = row[1] -%}{%- endif -%}
+                    {%- endfor -%}
+                    {{- {'material': m.name, 'temperature': m.t} }}
+              - if:
+                  # Only when the dryer is free: idle, finished, or already holding or waiting for storage.
+                  - condition: template
+                    value_template: >-
+                      {{ is_state('binary_sensor.elegoo_h1_ht_dryer_uart_online', 'on') and
+                         (states('sensor.elegoo_h1_ht_dryer_phase') in ['Idle', 'Finished'] or
+                          state_attr(dryer, 'preset_mode') in ['Print maintenance', 'Smart storage']) }}
+                then:
+                  # Temperature 0 lets the dryer use its selected material.
+                  - action: esphome.elegoo_h1_ht_start_print_maintenance
+                    data:
+                      temperature: "{{ match.temperature }}"
+                  - action: logbook.log
+                    data:
+                      name: Dryer
+                      entity_id: "{{ dryer }}"
+                      message: >-
+                        print maintenance for {{ printer }}:
+                        {{ match.material ~ ' at ' ~ match.temperature ~ ' °C' if match.material else 'material not recognised, temperature of the selected profile' }}
+                else:
+                  - action: logbook.log
+                    data:
+                      name: Dryer
+                      entity_id: "{{ dryer }}"
+                      message: >-
+                        {{ printer }} started printing, but the dryer is busy or offline
+                        ({{ states('sensor.elegoo_h1_ht_dryer_phase') }}): print maintenance not started
+          - conditions:
+              - condition: template
+                value_template: >-
+                  {{ trigger.to_state.state in ['complete', 'cancelled', 'error', 'standby', 'finish', 'failed', 'idle'] and
+                     trigger.from_state.state in ['printing', 'running', 'prepare', 'paused', 'pause'] }}
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: "{{ is_state(dryer, 'heat') and state_attr(dryer, 'preset_mode') == 'Print maintenance' }}"
+                then:
+                  - action: climate.set_hvac_mode
+                    target:
+                      entity_id: "{{ dryer }}"
+                    data:
+                      hvac_mode: "off"
+                  - action: logbook.log
+                    data:
+                      name: Dryer
+                      entity_id: "{{ dryer }}"
+                      message: "{{ printer }}: print {{ trigger.to_state.state }}, print maintenance off"

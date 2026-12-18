@@ -19,6 +19,7 @@ Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/l
 | Funzione | Cosa fa |
 | --- | --- |
 | Controllo da Home Assistant | Avvio, pausa, ripresa e stop. Temperatura, durata, umidità, profilo, rotazione, ventola e ogni altra impostazione del display |
+| Scheda dell'asciugatore | Una scheda per la dashboard di Home Assistant fatta per questo asciugatore, da installare con HACS: stato, pulsanti, programma, stampante collegata e aggiornamenti |
 | Scheda termostato | Un'entità clima di Home Assistant che mostra lo stato reale dell'asciugatore; i suoi preset scelgono Timed, Non-stop, Print maintenance o Smart storage |
 | 25 materiali predefiniti | 13 preset in più rispetto all'originale (R12): PLA-CF, PETG-CF, PCTG, PVB, HIPS, PBT, ABS-GF, ASA-CF, PC-ABS, PET-CF, PA6-CF, PA12-CF, PPA-CF, nella scheda **More** |
 | Aggiornamenti via Wi-Fi | Un nuovo firmware dell'asciugatore si installa da Home Assistant in circa 8 minuti. La microSD serve una volta sola |
@@ -26,6 +27,7 @@ Questo fork del [firmware personalizzato di Lukas Hilverda](https://github.com/l
 | Velocità fissa della ventola | 50-100% durante l'asciugatura, oppure la velocità automatica |
 | Prese d'aria a intervalli | Prese chiuse, aperte 6 minuti ogni 30, per tenere dentro più calore |
 | Mantenimento stampa | Tiene caldo il filamento mentre alimenta la stampante, finché non lo fermi |
+| Stampante collegata | Il mantenimento stampa parte e si ferma con una stampa Klipper o Bambu Lab, alla temperatura del suo materiale |
 | Conservazione intelligente | Fa partire da sola un breve riscaldamento quando l'umidità della camera sale; By material (R13) usa livello, tempo e temperatura di ogni materiale |
 | Fine a umidità per materiale | Ogni preset predefinito si ferma dopo almeno 4 ore se la camera resta al suo livello di umidità, altrimenti dopo 8 ore (R14) |
 | Stato del Wi-Fi | Un'icona e una pagina sul display mostrano rete, indirizzo, segnale e collegamento a Home Assistant |
@@ -52,6 +54,13 @@ Il D1 Mini prende alimentazione e dati dal connettore di debug a 6 pin dell'asci
 ![Schema dei collegamenti](docs/images/d1-mini-wiring.svg)
 
 ## Schermate
+
+La [scheda dell'asciugatore](docs/home-assistant.it.md#scheda-dellasciugatore) in Home Assistant, tema scuro e chiaro:
+
+<p align="center">
+  <img src="docs/images/ha-card.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema scuro">
+  <img src="docs/images/ha-card-light.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema chiaro">
+</p>
 
 Pagine del touchscreen di R14, generate dal test di anteprima del firmware con letture di esempio. Le scritte del display sono in inglese.
 
@@ -153,7 +162,7 @@ Con Unicorn 2.1.4 installato, `python3 hardware_test.py build/h1ht-beta-0.21.bin
 | Aggiornamento del firmware via Wi-Fi | [remote-firmware-update.md](docs/remote-firmware-update.md) | [remote-firmware-update.it.md](docs/remote-firmware-update.it.md) |
 | Configurazione ESPHome e protocollo seriale | [esphome/README.md](esphome/README.md) | [esphome/README.it.md](esphome/README.it.md) |
 | Piano di sviluppo | [ROADMAP.md](docs/ROADMAP.md) | [ROADMAP.it.md](docs/ROADMAP.it.md) |
-| Sezione per la dashboard di Home Assistant | | [home-assistant-card.yaml](docs/home-assistant-card.yaml) |
+| Scheda di Home Assistant (HACS) e stampante collegata | [dryer card](docs/home-assistant.md#dryer-card), [connected printer](docs/home-assistant.md#connected-printer) | [scheda](docs/home-assistant.it.md#scheda-dellasciugatore), [stampante collegata](docs/home-assistant.it.md#stampante-collegata) |
 
 Documenti del progetto originale, in inglese: [hardware](docs/HARDWARE.md), [specifiche delle funzioni](docs/FEATURES_SPECS.md), [telemetria UART](docs/uart-experiment.md), [ricerca sull'asciugatura](docs/drying-research/README.md), note di [Beta 0.18](docs/beta-0.18.md) e [Beta 0.17](docs/beta-0.17.md).
 

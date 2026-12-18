@@ -105,6 +105,17 @@ Sono valori di partenza scelti per questo fork, non dati del produttore. Verific
   <img src="images/home-maintenance.png" width="320" alt="Schermata Home durante il print maintenance">
 </p>
 
+### Stampante collegata
+
+Il mantenimento stampa può seguire da solo una stampante 3D. [home-assistant-printer.yaml](home-assistant-printer.yaml) è un package di Home Assistant con due aiutanti e un'automazione:
+
+- **Dryer printer** sceglie la stampante che l'asciugatore alimenta, oppure None. Funzionano le stampanti Klipper con l'integrazione Moonraker e le Bambu Lab con l'integrazione Bambu Lab; si può aggiungere qualsiasi stampante con un sensore di stato della stampa.
+- **Automatic maintenance while printing** accende e spegne la funzione.
+
+Quando la stampante scelta inizia a stampare, l'asciugatore avvia il mantenimento stampa alla temperatura del materiale: quello della bobina esterna attiva su una Bambu Lab, altrimenti un nome di materiale nel nome del file, come `pezzo_PETG-CF.gcode`. Con un materiale sconosciuto usa il profilo scelto sull'asciugatore. Quando la stampa finisce, viene annullata o fallisce, il mantenimento si spegne. L'automazione non interrompe mai un'asciugatura: se l'asciugatore è occupato scrive solo una voce nel registro.
+
+Copia il file in `/config/packages/`, cambia gli ID delle entità delle stampanti con i tuoi e riavvia Home Assistant. La [scheda dell'asciugatore](#scheda-dellasciugatore) mostra i due aiutanti.
+
 ### Smart storage (conservazione intelligente)
 
 **Smart storage level** è l'umidità della camera alla quale l'asciugatore parte da solo: Off, **By material** (per materiale) o un valore fisso 5–60%. Un'esecuzione parte quando il coperchio è chiuso, l'umidità resta pari o sopra il livello per 5 minuti e nessuno tocca il display da 60 secondi. Mantiene la temperatura di mantenimento per 2 ore, o per il tempo del materiale, e termina al più tardi 2 ore dopo. Il controllo successivo arriva almeno 2 ore dopo, perché l'aria calda dà letture di umidità basse. Dopo l'accensione attende 10 minuti. STOP termina l'esecuzione corrente e lascia la modalità attiva. Un errore blocca le esecuzioni successive finché non viene confermato.
@@ -156,9 +167,36 @@ data:
 
 Cambia il programma, non lo stato in esecuzione: l'avvio è un comando separato e controllato. Il mantenimento deve essere più breve della durata e richiede un target di umidità maggiore di 0. Controlla il nome esatto dell'azione in **Developer tools**.
 
-## Dashboard e notifiche
+## Scheda dell'asciugatore
 
-[home-assistant-card.yaml](home-assistant-card.yaml) è una sezione di dashboard completa con etichette in italiano: stato, temperatura, umidità, le azioni valide nella fase attuale, programma e cronologia. Richiede il firmware R8 o successivo dell'asciugatore e button-card da HACS; le altre schede sono integrate. Cambia gli ID delle entità con i tuoi.
+Una scheda per la dashboard fatta per questo asciugatore: stato, tempo rimanente, temperatura e umidità, i pulsanti validi nella fase attuale, modalità, stampante collegata, programma e aggiornamento dell'asciugatore. È un solo file, [dist/elegoo-h1-ht-card.js](../dist/elegoo-h1-ht-card.js), e non servono altre schede. Le scritte seguono la lingua di Home Assistant: italiano o inglese.
+
+<p align="center">
+  <img src="images/ha-card.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema scuro">
+  <img src="images/ha-card-light.png" width="380" alt="Scheda dell'asciugatore in Home Assistant, tema chiaro">
+</p>
+
+**Installazione con HACS:** HACS > tre puntini > **Repository personalizzati**, aggiungi `https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware` con tipo **Dashboard**, poi scarica **Elegoo H1 HT dryer card** e ricarica la pagina. Senza HACS, copia il file in `/config/www/` e aggiungi `/local/elegoo-h1-ht-card.js` come modulo JavaScript in **Impostazioni > Plance > Risorse**.
+
+Poi aggiungi una scheda, oppure incolla [home-assistant-card.yaml](home-assistant-card.yaml):
+
+```yaml
+type: custom:elegoo-h1-ht-card
+printer: input_select.dryer_printer
+auto_maintenance: input_boolean.dryer_auto_maintenance
+```
+
+| Opzione | Predefinita | Uso |
+| --- | --- | --- |
+| `prefix` | `elegoo_h1_ht` | Inizio degli ID delle entità del dispositivo ESPHome |
+| `climate` | `climate.<prefix>_dryer` | L'entità Dryer, se Home Assistant le ha dato un altro ID (per esempio dopo averle assegnato un'area) |
+| `printer`, `auto_maintenance` | nessuna | I due aiutanti della [stampante collegata](#stampante-collegata); senza, le righe sono nascoste |
+| `name` | Elegoo H1 HT | Titolo |
+| `controls` | `true` | `false` mostra solo lo stato |
+
+La scheda manda gli stessi comandi dell'entità Dryer, quindi valgono le protezioni dell'asciugatore. Le righe del programma compaiono solo con l'asciugatore fermo o in pausa. **Installa** chiede prima una conferma. Tocca la parte alta per i dettagli dell'entità Dryer.
+
+## Notifiche
 
 Automazioni utili: notificare alla fine (Finished), per un fault code maggiore di 0, per la disconnessione UART e per un aggiornamento dell'asciugatore. Usa come trigger i cambiamenti, non gli stati, per evitare ripetizioni. Non avviare mai un ciclo in automatico dopo una riconnessione, un errore o un reset.
 
