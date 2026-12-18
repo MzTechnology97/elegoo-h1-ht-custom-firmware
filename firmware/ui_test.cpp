@@ -594,7 +594,7 @@ int main(int argc, char* argv[]) {
     assert(keeper.start(0, ready) == StartResult::started);
     ui.show(Page::home, keeper);
     ui.update(keeper, sample);
-    remote::Network network{0xc0a864c8u, 61, 1, "Officina 2.4 GHz IoT"};
+    remote::Network network{0xc0a864c8u, 61, 1, "Home Wi-Fi"};
     ui.updateNetwork(true, &network);
     assert(hasLabel(lv_scr_act(), "Maintenance") && hasLabel(lv_scr_act(), "65 °C"));
     tick();
@@ -725,7 +725,7 @@ int main(int argc, char* argv[]) {
     saveFrame(output, "unlock");
     ui.show(Page::about, cycle);
     saveFrame(output, "about");
-    assert(hasLabel(lv_scr_act(), "Made by Lukas Hilverda") && hasLabel(lv_scr_act(), "lukashilverda.nl"));
+    assert(hasLabel(lv_scr_act(), "Lukas Hilverda") && hasLabel(lv_scr_act(), "MzTechnology97"));
 
     Cycle example;
     ui.show(Page::spoolRotation, example);

@@ -16,7 +16,7 @@ constexpr unsigned accent = 0x72ded7;
 constexpr unsigned ink = 0xf3f8ff;
 constexpr unsigned muted = 0xb7cbdf;
 constexpr unsigned amber = 0xffce83;
-constexpr char repositoryUrl[] = "https://github.com/lukashilverda/elegoo-h1-ht-custom-firmware";
+constexpr char repositoryUrl[] = "https://github.com/MzTechnology97/elegoo-h1-ht-custom-firmware";
 
 struct Rect { int x, y, width, height; };
 
@@ -788,9 +788,13 @@ struct ScreenBuilder {
         panel(root, {14, 67, 452, 237}, card, 12);
         text(root, "ELEGOO H1 HT", 29, 92, &lv_font_montserrat_24);
         text(root, "SPA001-MB V1.2  /  Beta " H1_FIRMWARE_VERSION, 30, 128, &lv_font_montserrat_14, muted);
-        text(root, "Made by Lukas Hilverda", 30, 161, &lv_font_montserrat_16);
-        text(root, "lukashilverda.nl", 30, 232, &lv_font_montserrat_14, muted);
-        text(root, "github.com/lukashilverda/\nelegoo-h1-ht-custom-firmware", 30, 250, &lv_font_montserrat_14, muted);
+        text(root, "Original firmware by", 30, 154, &lv_font_montserrat_14, muted);
+        text(root, "Lukas Hilverda", 30, 172, &lv_font_montserrat_16);
+        text(root, "github.com/lukashilverda", 30, 194, &lv_font_montserrat_14, muted);
+        text(root, "Remote control fork by", 30, 224, &lv_font_montserrat_14, muted);
+        text(root, "MzTechnology97", 30, 242, &lv_font_montserrat_16);
+        text(root, "github.com/MzTechnology97", 30, 264, &lv_font_montserrat_14, muted);
+        text(root, "Scan for this fork", 310, 272, &lv_font_montserrat_14, muted);
         auto* quietZone = panel(root, {286, 101, 164, 164}, 0xffffff, 4);
         auto* qr = lv_qrcode_create(quietZone, 134, lv_color_black(), lv_color_white());
         lv_obj_center(qr);
