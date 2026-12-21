@@ -7,7 +7,10 @@ const { test } = require('node:test');
 
 let Card;
 class HTMLElement {
-  attachShadow() { this.shadowRoot = {innerHTML: ''}; }
+  attachShadow() {
+    this.shadowRoot = {innerHTML: '', activeElement: null, listeners: {},
+      addEventListener(type, fn) { this.listeners[type] = fn; }};
+  }
 }
 const context = {
   HTMLElement, customElements: { get: () => Card, define: (_, value) => { Card = value; } },
@@ -80,4 +83,23 @@ test('existing controls and status-only configuration', () => {
   assert.match(markup, /data-act="start"/);
   assert.match(markup, /data-id="select\.elegoo_h1_ht_spool_rotation"/);
   assert.ok(!render('Idle', 'Off', false, {config: {controls: false}}).includes('data-act='));
+});
+test('an open menu is not redrawn until it is left', () => {
+  const states = {'climate.elegoo_h1_ht_dryer': {state: 'off', attributes: {}, last_updated: '1'}};
+  const el = new Card();
+  el._bind = () => {};
+  el.setConfig({controls: false});
+  let renders = 0;
+  const draw = el._render.bind(el);
+  el._render = () => { renders++; draw(); };
+  el.hass = {states, language: 'it'};
+  el.shadowRoot.activeElement = {matches: sel => sel.includes('select')};
+  states['climate.elegoo_h1_ht_dryer'] = {state: 'off', attributes: {}, last_updated: '2'};
+  el.hass = {states, language: 'it'};
+  assert.equal(renders, 1);
+  el.shadowRoot.activeElement = null;
+  el.shadowRoot.listeners.focusout();
+  assert.equal(renders, 2);
+  el.shadowRoot.listeners.focusout();
+  assert.equal(renders, 2);
 });
